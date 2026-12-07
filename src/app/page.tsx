@@ -1,15 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { BookOpen, PenTool } from "lucide-react";
+import { BookMarked, BookOpen, PenTool } from "lucide-react";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
+import { MushafBookView } from "@/components/mushaf/MushafBookView";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
 import { WritingTarget } from "@/types/quran";
 
-type StudioMode = "QURAN" | "WRITING";
+type StudioMode = "MUSHAF" | "QURAN" | "WRITING";
 
 export default function MushafTulisPage() {
-  const [mode, setMode] = useState<StudioMode>("QURAN");
+  const [mode, setMode] = useState<StudioMode>("MUSHAF");
   const [writingTarget, setWritingTarget] = useState<WritingTarget | null>(null);
 
   const handleSendToWriting = (target: WritingTarget) => {
@@ -41,27 +42,39 @@ export default function MushafTulisPage() {
             </div>
           </div>
 
-          {/* Primary 2-Mode Switcher */}
+          {/* Primary 3-Mode Switcher */}
           <nav
             aria-label="Mode Belajar"
             className="flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-[#EFECE3] p-1"
           >
             <button
               type="button"
+              onClick={() => setMode("MUSHAF")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                mode === "MUSHAF"
+                  ? "bg-[#92400E] text-white shadow-xs"
+                  : "text-[#57534E] hover:bg-[#E4DFD3]"
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              <span>Mushaf Buku</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setMode("QURAN")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 mode === "QURAN"
                   ? "bg-[#14532D] text-white shadow-xs"
                   : "text-[#57534E] hover:bg-[#E4DFD3]"
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>Full Al-Qur&apos;an</span>
+              <span>114 Surah</span>
             </button>
             <button
               type="button"
               onClick={() => setMode("WRITING")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 mode === "WRITING"
                   ? "bg-[#1C1917] text-[#FCF9F2] shadow-xs"
                   : "text-[#57534E] hover:bg-[#E4DFD3]"
@@ -76,7 +89,9 @@ export default function MushafTulisPage() {
 
       {/* Main Content */}
       <main className="flex flex-1 min-h-0 flex-col">
-        {mode === "QURAN" ? (
+        {mode === "MUSHAF" ? (
+          <MushafBookView onSendToWriting={handleSendToWriting} />
+        ) : mode === "QURAN" ? (
           <FullQuranReader onSendToWriting={handleSendToWriting} />
         ) : (
           <ArabicWritingStudio externalTarget={writingTarget} />

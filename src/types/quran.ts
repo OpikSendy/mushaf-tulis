@@ -34,3 +34,25 @@ export interface SavedWritingNote {
   dataUrl: string;
   createdAt: string;
 }
+
+export interface MushafPageAyah {
+  number: number;
+  text: string;
+  translation: string;
+  numberInSurah: number;
+  juz: number;
+  page: number;
+  sajda: boolean | object;
+  surah: {
+    number: number;
+    name: string;
+    englishName: string;
+  };
+}
+
+export interface MushafPageData {
+  pageNumber: number;
+  juz: number;
+  surahNames: string[];
+  ayahs: MushafPageAyah[];
+}
