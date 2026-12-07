@@ -2,6 +2,7 @@
 
 :root,
 [data-atmosphere="warm"] {
+  color-scheme: light;
   --bg-canvas: #F7F3EA;
   --bg-paper: #FCF9F2;
   --bg-card: #FAF6EC;
@@ -19,6 +20,7 @@
 }
 
 [data-atmosphere="sepia"] {
+  color-scheme: light;
   --bg-canvas: #EDE4D3;
   --bg-paper: #F4ECD8;
   --bg-card: #EFE5CE;
@@ -36,6 +38,7 @@
 }
 
 [data-atmosphere="night"] {
+  color-scheme: dark;
   --bg-canvas: #131915;
   --bg-paper: #1A221D;
   --bg-card: #1F2822;
@@ -68,4 +71,32 @@ body {
 
 .font-arabic {
   font-family: var(--font-arabic), "Amiri", serif;
+}
+
+/* Custom Thin Sanctuary Scrollbar (6px, transparent track, theme-aware thumb) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-ornament) 42%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--border-ornament) 42%, transparent);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--border-ornament) 72%, transparent);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
