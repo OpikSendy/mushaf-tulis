@@ -35,26 +35,34 @@ export interface SavedWritingNote {
   createdAt: string;
 }
 
-export interface MushafPageAyah {
-  number: number;
-  text: string;
+export interface MushafWord {
+  id: number;
+  position: number;
+  textUthmani: string;
+  charType: "word" | "end" | string;
+  lineNumber: number;
+  verseKey: string;
+}
+
+export interface MushafVerseMeta {
+  id: number;
+  verseKey: string;
+  surahNumber: number;
+  verseNumber: number;
+  juzNumber: number;
+  pageNumber: number;
+  fullArabic: string;
   translation: string;
-  numberInSurah: number;
-  juz: number;
-  page: number;
-  sajda: boolean | object;
-  surah: {
-    number: number;
-    name: string;
-    englishName: string;
-  };
 }
 
 export interface MushafPageData {
   pageNumber: number;
   juz: number;
-  surahNames: string[];
-  ayahs: MushafPageAyah[];
+  surahNumbers: number[];
+  wordsByLine: Record<number, MushafWord[]>;
+  surahBannersByLine: Record<number, number>;
+  basmalahLines: number[];
+  versesByKey: Record<string, MushafVerseMeta>;
 }
 
 export interface AudioTrack {

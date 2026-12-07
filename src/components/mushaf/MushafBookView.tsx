@@ -12,7 +12,13 @@ import {
   X,
 } from "lucide-react";
 import { JUZ_START_PAGES } from "@/data/juzPages";
-import { AudioTrack, MushafPageAyah, MushafPageData, WritingTarget } from "@/types/quran";
+import {
+  AudioTrack,
+  MushafPageData,
+  MushafVerseMeta,
+  MushafWord,
+  WritingTarget,
+} from "@/types/quran";
 
 export interface MushafBookViewProps {
   onSendToWriting: (target: WritingTarget) => void;
@@ -20,8 +26,13 @@ export interface MushafBookViewProps {
   onToggleAudio: (track: AudioTrack) => void;
 }
 
+interface ChapterInfo {
+  id: number;
+  nameArabic: string;
+  nameSimple: string;
+}
+
 const RIBBON_STORAGE_KEY = "mushaf-tulis-book-ribbon-v1";
-const BASMALAH_PREFIX = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ";
 
 function toArabicIndic(num: number): string {
   const digits = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -31,59 +42,96 @@ function toArabicIndic(num: number): string {
     .join("");
 }
 
-function stripLeadingBasmalah(ayah: MushafPageAyah): string {
-  if (ayah.surah.number !== 1 && ayah.surah.number !== 9 && ayah.numberInSurah === 1) {
-    if (ayah.text.startsWith(BASMALAH_PREFIX)) {
-      return ayah.text.slice(BASMALAH_PREFIX.length).trim();
+function cleanTranslationHtml(raw: string): string {
+  return raw.replace(/<sup[^>]*>.*?<\/sup>/gi, "").replace(/<[^>]+>/g, "").trim();
+}
+
+interface RawQuranComWord {
+  id: number;
+  position: number;
+  text_uthmani?: string;
+  char_type_name: string;
+  line_number: number;
+}
+
+interface RawQuranComVerse {
+  id: number;
+  verse_key: string;
+  verse_number: number;
+  juz_number: number;
+  page_number: number;
+  words: RawQuranComWord[];
+  translations?: Array<{ text: string }>;
+}
+
+async function fetchMushaf15LinePage(pageNo: number): Promise<MushafPageData> {
+  const res = await fetch(
+    `https://api.quran.com/api/v4/verses/by_page/${pageNo}?words=true&word_fields=text_uthmani,line_number&translations=33&per_page=50`,
+  );
+  if (!res.ok) throw new Error(`Gagal memuat halaman ${pageNo} (HTTP ${res.status})`);
+  const json = await res.json();
+  const verses: RawQuranComVerse[] = json?.verses ?? [];
+
+  const wordsByLine: Record<number, MushafWord[]> = {};
+  const surahBannersByLine: Record<number, number> = {};
+  const basmalahLines: number[] = [];
+  const versesByKey: Record<string, MushafVerseMeta> = {};
+  const surahSet = new Set<number>();
+
+  for (const v of verses) {
+    const [surahStr] = v.verse_key.split(":");
+    const surahNumber = Number(surahStr);
+    surahSet.add(surahNumber);
+
+    const wordTexts: string[] = [];
+    for (const w of v.words) {
+      const lineNo = w.line_number || 1;
+      if (!wordsByLine[lineNo]) wordsByLine[lineNo] = [];
+      const text = w.text_uthmani ?? "";
+      wordsByLine[lineNo].push({
+        id: w.id,
+        position: w.position,
+        textUthmani: text,
+        charType: w.char_type_name,
+        lineNumber: lineNo,
+        verseKey: v.verse_key,
+      });
+      if (w.char_type_name === "word") {
+        wordTexts.push(text);
+      }
     }
+
+    // Place Surah Header & Basmalah on their authentic Madinah lines before verse 1
+    if (v.verse_number === 1 && v.words.length > 0) {
+      const firstLine = v.words[0].line_number;
+      if (surahNumber === 1 || surahNumber === 9) {
+        if (firstLine > 1) surahBannersByLine[firstLine - 1] = surahNumber;
+      } else {
+        if (firstLine > 1) basmalahLines.push(firstLine - 1);
+        if (firstLine > 2) surahBannersByLine[firstLine - 2] = surahNumber;
+      }
+    }
+
+    versesByKey[v.verse_key] = {
+      id: v.id,
+      verseKey: v.verse_key,
+      surahNumber,
+      verseNumber: v.verse_number,
+      juzNumber: v.juz_number,
+      pageNumber: v.page_number,
+      fullArabic: wordTexts.join(" "),
+      translation: cleanTranslationHtml(v.translations?.[0]?.text ?? ""),
+    };
   }
-  return ayah.text;
-}
-
-function getAdaptivePageTextClass(data: MushafPageData | null): string {
-  if (!data) return "text-[20px] leading-[2.0]";
-  const totalChars = data.ayahs.reduce((sum, a) => sum + a.text.length, 0);
-  if (totalChars <= 420) return "text-[22px] sm:text-[26px] leading-[2.15]";
-  if (totalChars <= 760) return "text-[18px] sm:text-[21px] leading-[1.9]";
-  if (totalChars <= 1050) return "text-[16px] sm:text-[18px] leading-[1.74]";
-  return "text-[14px] sm:text-[16px] leading-[1.64]";
-}
-
-async function fetchMushafPage(pageNo: number): Promise<MushafPageData> {
-  const [arRes, idRes] = await Promise.all([
-    fetch(`https://api.alquran.cloud/v1/page/${pageNo}/quran-uthmani`),
-    fetch(`https://api.alquran.cloud/v1/page/${pageNo}/id.indonesian`),
-  ]);
-  if (!arRes.ok) throw new Error(`Gagal memuat halaman ${pageNo}`);
-  const arJson = await arRes.json();
-  const idJson = idRes.ok ? await idRes.json() : null;
-
-  const arAyahs = arJson?.data?.ayahs ?? [];
-  const idAyahs = idJson?.data?.ayahs ?? [];
-
-  const ayahs: MushafPageAyah[] = arAyahs.map((a: MushafPageAyah, idx: number) => ({
-    number: a.number,
-    text: a.text,
-    translation: idAyahs[idx]?.text ?? "",
-    numberInSurah: a.numberInSurah,
-    juz: a.juz,
-    page: a.page,
-    sajda: a.sajda,
-    surah: {
-      number: a.surah.number,
-      name: a.surah.name,
-      englishName: a.surah.englishName,
-    },
-  }));
-
-  const surahNames = Array.from(new Set(ayahs.map((a) => a.surah.name)));
-  const juz = ayahs[0]?.juz ?? 1;
 
   return {
     pageNumber: pageNo,
-    juz,
-    surahNames,
-    ayahs,
+    juz: verses[0]?.juz_number ?? 1,
+    surahNumbers: Array.from(surahSet),
+    wordsByLine,
+    surahBannersByLine,
+    basmalahLines,
+    versesByKey,
   };
 }
 
@@ -92,23 +140,23 @@ export function MushafBookView({
   activeAudioKey,
   onToggleAudio,
 }: MushafBookViewProps) {
-  // Always keep rightPageNo odd (1, 3, 5, ..., 603) so 2-page spread is [even left, odd right]
   const [rightPageNo, setRightPageNo] = useState<number>(1);
   const [ribbonPage, setRibbonPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>("1");
 
   const [rightData, setRightData] = useState<MushafPageData | null>(null);
   const [leftData, setLeftData] = useState<MushafPageData | null>(null);
+  const [chapters, setChapters] = useState<Record<number, ChapterInfo>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
 
-  const [selectedAyah, setSelectedAyah] = useState<MushafPageAyah | null>(null);
+  const [selectedVerse, setSelectedVerse] = useState<MushafVerseMeta | null>(null);
   const cacheRef = useRef<Map<number, MushafPageData>>(new Map());
 
   const leftPageNo = rightPageNo + 1;
 
-  // Load saved ribbon page on mount
+  // Load saved ribbon page & chapter metadata
   useEffect(() => {
     try {
       const saved = localStorage.getItem(RIBBON_STORAGE_KEY);
@@ -124,9 +172,26 @@ export function MushafBookView({
     } catch {
       // Ignore
     }
+
+    fetch("https://api.quran.com/api/v4/chapters?language=id")
+      .then((r) => r.json())
+      .then((json) => {
+        if (Array.isArray(json?.chapters)) {
+          const map: Record<number, ChapterInfo> = {};
+          for (const ch of json.chapters) {
+            map[ch.id] = {
+              id: ch.id,
+              nameArabic: ch.name_arabic,
+              nameSimple: ch.name_simple,
+            };
+          }
+          setChapters(map);
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  // Load current 2-page spread + prefetch next spread
+  // Load 2-page spread + prefetch next spread
   useEffect(() => {
     let cancelled = false;
     async function loadSpread() {
@@ -142,8 +207,8 @@ export function MushafBookView({
         setError(null);
         try {
           const [r, l] = await Promise.all([
-            cachedR ? Promise.resolve(cachedR) : fetchMushafPage(rightPageNo),
-            cachedL ? Promise.resolve(cachedL) : fetchMushafPage(leftPageNo),
+            cachedR ? Promise.resolve(cachedR) : fetchMushaf15LinePage(rightPageNo),
+            cachedL ? Promise.resolve(cachedL) : fetchMushaf15LinePage(leftPageNo),
           ]);
           if (!cancelled) {
             cacheRef.current.set(rightPageNo, r);
@@ -164,12 +229,12 @@ export function MushafBookView({
         const nextR = rightPageNo + 2;
         const nextL = rightPageNo + 3;
         if (!cacheRef.current.has(nextR)) {
-          fetchMushafPage(nextR)
+          fetchMushaf15LinePage(nextR)
             .then((d) => cacheRef.current.set(nextR, d))
             .catch(() => {});
         }
         if (!cacheRef.current.has(nextL)) {
-          fetchMushafPage(nextL)
+          fetchMushaf15LinePage(nextL)
             .then((d) => cacheRef.current.set(nextL, d))
             .catch(() => {});
         }
@@ -187,11 +252,11 @@ export function MushafBookView({
     const oddStart = clamped % 2 === 0 ? clamped - 1 : clamped;
     if (dir) {
       setFlipDirection(dir);
-      setTimeout(() => setFlipDirection(null), 220);
+      setTimeout(() => setFlipDirection(null), 200);
     }
     setRightPageNo(oddStart);
     setPageInput(String(clamped));
-    setSelectedAyah(null);
+    setSelectedVerse(null);
   }, []);
 
   const goNextSpread = useCallback(() => {
@@ -212,7 +277,7 @@ export function MushafBookView({
       }
       if (e.key === "ArrowLeft") goNextSpread();
       if (e.key === "ArrowRight") goPrevSpread();
-      if (e.key === "Escape") setSelectedAyah(null);
+      if (e.key === "Escape") setSelectedVerse(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -227,17 +292,20 @@ export function MushafBookView({
     }
   };
 
-  const selectedAudioKey = selectedAyah ? `mushaf-ayah-${selectedAyah.number}` : null;
+  const selectedAudioKey = selectedVerse ? `mushaf-ayah-${selectedVerse.id}` : null;
   const isSelectedPlaying = Boolean(selectedAudioKey && activeAudioKey === selectedAudioKey);
 
-  const renderMushafPage = (data: MushafPageData | null, side: "left" | "right") => {
+  const render15LinePage = (data: MushafPageData | null, side: "left" | "right") => {
     const pageNo = side === "right" ? rightPageNo : leftPageNo;
     const hasRibbon = ribbonPage === pageNo;
-    const textScaleClass = getAdaptivePageTextClass(data);
+    const isOpeningSpread = pageNo === 1 || pageNo === 2;
+    const surahHeaderLabel = data?.surahNumbers
+      .map((num) => chapters[num]?.nameArabic ?? `سورة ${toArabicIndic(num)}`)
+      .join(" · ");
 
     return (
       <div
-        className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#FBF6EA] p-3 sm:p-4 ${
+        className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#FBF6EA] p-1.5 sm:p-2.5 ${
           side === "right"
             ? "lg:rounded-r-xl lg:border-l lg:border-[#DFD4BC]"
             : "lg:rounded-l-xl"
@@ -245,36 +313,36 @@ export function MushafBookView({
       >
         {/* Spine Gutter Shadow */}
         <div
-          className={`pointer-events-none absolute inset-y-0 w-7 ${
+          className={`pointer-events-none absolute inset-y-0 w-6 ${
             side === "right"
               ? "left-0 bg-gradient-to-r from-[#2D2118]/12 to-transparent"
               : "right-0 bg-gradient-to-l from-[#2D2118]/12 to-transparent"
           }`}
         />
 
-        {/* Physical Emerald Ribbon Bookmark */}
+        {/* Emerald Ribbon Bookmark */}
         {hasRibbon && (
           <div
             title="Pita Pembatas Ngaji"
             className={`absolute top-0 z-20 flex flex-col items-center ${
-              side === "right" ? "right-7" : "left-7"
+              side === "right" ? "right-6" : "left-6"
             }`}
           >
-            <div className="h-8 w-3.5 border-x border-[#C5AA7A]/60 bg-[#14532D] shadow-md" />
-            <div className="h-0 w-0 border-x-[7px] border-t-[6px] border-x-transparent border-t-[#14532D]" />
+            <div className="h-7 w-3.5 border-x border-[#C5AA7A]/60 bg-[#14532D] shadow-md" />
+            <div className="h-0 w-0 border-x-[7px] border-t-[5px] border-x-transparent border-t-[#14532D]" />
           </div>
         )}
 
-        {/* Double Ornamental Mushaf Frame */}
-        <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[#C5AA7A] p-1">
-          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[#DFC99B] px-3.5 py-2 sm:px-5 sm:py-2.5">
-            {/* Page Header: Juz, Surah Name, Ribbon Toggle */}
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E5D7B8] pb-1.5 text-xs text-[#6B5434]">
+        {/* Double Ornamental Mushaf Border */}
+        <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[#C5AA7A] p-0.5">
+          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[#DFC99B] px-3 py-1.5 sm:px-4 sm:py-2">
+            {/* Compact Top Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E5D7B8] pb-1 text-xs text-[#6B5434]">
               <span className="font-mono text-[11px] font-semibold">
                 Juz {data?.juz ?? "—"}
               </span>
               <span className="font-arabic text-base font-bold text-[#14532D]">
-                {data?.surahNames.join(" · ") ?? "..."}
+                {surahHeaderLabel || "..."}
               </span>
               <button
                 type="button"
@@ -290,47 +358,88 @@ export function MushafBookView({
               </button>
             </div>
 
-            {/* Justified Arabic Mushaf Flow (Zero Scroll) */}
-            <div className="flex flex-1 min-h-0 items-center justify-center overflow-hidden py-1.5">
+            {/* 15-Line Authentic Madinah Grid (Top-Right to Bottom-Left) */}
+            <div className="flex flex-1 min-h-0 flex-col justify-between overflow-hidden py-1">
               {loading && !data ? (
-                <Loader2 className="h-5 w-5 animate-spin text-[#14532D]" />
+                <div className="flex flex-1 items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#14532D]" />
+                </div>
               ) : (
-                <div dir="rtl" className={`w-full text-justify ${textScaleClass}`}>
-                  {data?.ayahs.map((ayah) => {
-                    const isStartOfSurah = ayah.numberInSurah === 1;
-                    const showBasmalah =
-                      isStartOfSurah && ayah.surah.number !== 1 && ayah.surah.number !== 9;
-                    const isSelected = selectedAyah?.number === ayah.number;
-                    const displayText = stripLeadingBasmalah(ayah);
+                <div className="grid flex-1 min-h-0 grid-rows-[repeat(15,minmax(0,1fr))]">
+                  {Array.from({ length: 15 }, (_, idx) => {
+                    const lineNo = idx + 1;
+                    const bannerSurah = data?.surahBannersByLine[lineNo];
+                    const isBasmalah = data?.basmalahLines.includes(lineNo);
+                    const words = data?.wordsByLine[lineNo] ?? [];
+
+                    if (bannerSurah) {
+                      const chName =
+                        chapters[bannerSurah]?.nameArabic ?? `سورة ${toArabicIndic(bannerSurah)}`;
+                      return (
+                        <div
+                          key={`line-${lineNo}`}
+                          className="flex items-center justify-center rounded-md border border-[#C5AA7A] bg-[#F3E9D2]/90 px-3"
+                        >
+                          <span className="font-arabic text-lg font-bold leading-none text-[#14532D] sm:text-xl">
+                            سُورَةُ {chName}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    if (isBasmalah) {
+                      return (
+                        <div
+                          key={`line-${lineNo}`}
+                          dir="rtl"
+                          className="flex items-center justify-center"
+                        >
+                          <span className="font-arabic text-[19px] leading-none text-[#1C1917] sm:text-[22px]">
+                            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    const shouldJustify = !isOpeningSpread && words.length >= 6;
 
                     return (
-                      <React.Fragment key={ayah.number}>
-                        {isStartOfSurah && (
-                          <div className="my-1.5 rounded-lg border border-[#C5AA7A] bg-[#F3E9D2]/85 px-3 py-1 text-center">
-                            <p className="font-arabic text-lg font-bold text-[#14532D]">
-                              {ayah.surah.name}
-                            </p>
-                          </div>
-                        )}
-                        {showBasmalah && (
-                          <p className="font-arabic mb-1 text-center text-lg text-[#1C1917]">
-                            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                          </p>
-                        )}
-                        <span
-                          onClick={() => setSelectedAyah(ayah)}
-                          className={`font-arabic cursor-pointer rounded px-0.5 transition-colors ${
-                            isSelected
-                              ? "bg-[#E7D8B1] text-[#14532D]"
-                              : "text-[#1C1917] hover:bg-[#F1E8D3]"
-                          }`}
-                        >
-                          {displayText}{" "}
-                          <span className="mx-0.5 inline-block text-[0.8em] text-[#92400E]">
-                            ﴿{toArabicIndic(ayah.numberInSurah)}﴾
-                          </span>{" "}
-                        </span>
-                      </React.Fragment>
+                      <div
+                        key={`line-${lineNo}`}
+                        dir="rtl"
+                        className={`flex items-center ${
+                          shouldJustify ? "justify-between" : "justify-center gap-2"
+                        }`}
+                      >
+                        {words.map((w) => {
+                          const isSelected = selectedVerse?.verseKey === w.verseKey;
+                          const isEnd = w.charType === "end";
+                          return (
+                            <span
+                              key={w.id}
+                              onClick={() => {
+                                const meta = data?.versesByKey[w.verseKey];
+                                if (meta) setSelectedVerse(meta);
+                              }}
+                              className={`font-arabic cursor-pointer rounded px-[1px] leading-none transition-colors ${
+                                isEnd
+                                  ? "text-[16px] text-[#92400E] sm:text-[18px]"
+                                  : isOpeningSpread
+                                    ? "text-[23px] sm:text-[26px] xl:text-[28px]"
+                                    : "text-[20px] sm:text-[23px] xl:text-[25px]"
+                              } ${
+                                isSelected
+                                  ? "bg-[#E7D8B1] text-[#14532D]"
+                                  : isEnd
+                                    ? "hover:bg-[#F1E8D3]"
+                                    : "text-[#1C1917] hover:bg-[#F1E8D3]"
+                              }`}
+                            >
+                              {isEnd ? `﴿${w.textUthmani}﴾` : w.textUthmani}
+                            </span>
+                          );
+                        })}
+                      </div>
                     );
                   })}
                 </div>
@@ -339,7 +448,7 @@ export function MushafBookView({
 
             {/* Bottom Page Number */}
             <div className="flex shrink-0 items-center justify-center border-t border-[#E5D7B8] pt-1">
-              <span className="rounded-full border border-[#D4BC8E] bg-[#F4EAD2] px-3 py-0.5 font-arabic text-xs font-bold text-[#6B5434]">
+              <span className="rounded-full border border-[#D4BC8E] bg-[#F4EAD2] px-3 py-0.5 font-arabic text-xs font-bold leading-none text-[#6B5434]">
                 {toArabicIndic(pageNo)} · Hal {pageNo}
               </span>
             </div>
@@ -349,10 +458,12 @@ export function MushafBookView({
     );
   };
 
+  const activeChapter = selectedVerse ? chapters[selectedVerse.surahNumber] : null;
+
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-2.5 overflow-hidden p-3 sm:px-5 sm:py-3">
+    <div className="mx-auto flex w-full max-w-[1680px] flex-1 min-h-0 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-4 sm:py-2.5">
       {/* Compact Book Navigation Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] px-4 py-2 shadow-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] px-3.5 py-1.5 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Pilih Juz"
@@ -441,9 +552,9 @@ export function MushafBookView({
         </div>
       )}
 
-      {/* Large Full-Screen 2-Page Open Leather-Bound Mushaf Spread (Zero Page Scroll) */}
+      {/* Full-Screen 2-Page 15-Line Madinah Mushaf Spread (Zero Scroll) */}
       <div
-        className={`flex flex-1 min-h-0 flex-col rounded-[22px] border border-[#4A3728] bg-[#2D2118] p-2 shadow-xl transition-transform duration-200 sm:p-2.5 ${
+        className={`flex flex-1 min-h-0 flex-col rounded-[20px] border border-[#4A3728] bg-[#2D2118] p-1.5 shadow-xl transition-transform duration-200 sm:p-2 ${
           flipDirection === "next"
             ? "-translate-x-1 opacity-90"
             : flipDirection === "prev"
@@ -451,29 +562,29 @@ export function MushafBookView({
               : "translate-x-0 opacity-100"
         }`}
       >
-        <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#B8935A]/45 p-1">
-          {/* Desktop: Left = Even Page, Right = Odd Page (Authentic RTL Mushaf) */}
+        <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#B8935A]/45 p-0.5">
           <div className="grid flex-1 min-h-0 grid-cols-1 overflow-hidden rounded-xl lg:grid-cols-2">
-            {renderMushafPage(leftData, "left")}
-            {renderMushafPage(rightData, "right")}
+            {render15LinePage(leftData, "left")}
+            {render15LinePage(rightData, "right")}
           </div>
         </div>
       </div>
 
       {/* Bottom Ayat Inspector Bar (or Quick Tip) */}
-      {selectedAyah ? (
+      {selectedVerse ? (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] px-4 py-2 shadow-sm">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-[#14532D] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                QS {selectedAyah.surah.number}:{selectedAyah.numberInSurah}
+                QS {selectedVerse.verseKey}
               </span>
               <span className="text-xs font-bold text-[#1C1917]">
-                {selectedAyah.surah.englishName} · Hal {selectedAyah.page} · Juz {selectedAyah.juz}
+                {activeChapter?.nameSimple ?? `Surah ${selectedVerse.surahNumber}`} · Hal{" "}
+                {selectedVerse.pageNumber} · Juz {selectedVerse.juzNumber}
               </span>
             </div>
             <p className="mt-0.5 line-clamp-1 text-xs text-[#44403C]">
-              {selectedAyah.translation || "Terjemahan tidak tersedia."}
+              {selectedVerse.translation || "Terjemahan tidak tersedia."}
             </p>
           </div>
 
@@ -482,10 +593,10 @@ export function MushafBookView({
               type="button"
               onClick={() =>
                 onToggleAudio({
-                  key: `mushaf-ayah-${selectedAyah.number}`,
-                  title: `QS ${selectedAyah.surah.englishName} : ${selectedAyah.numberInSurah}`,
-                  subtitle: `Hal ${selectedAyah.page} · Misyari Rasyid Al-Afasy`,
-                  url: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${selectedAyah.number}.mp3`,
+                  key: `mushaf-ayah-${selectedVerse.id}`,
+                  title: `QS ${activeChapter?.nameSimple ?? selectedVerse.surahNumber} : ${selectedVerse.verseNumber}`,
+                  subtitle: `Hal ${selectedVerse.pageNumber} · Misyari Rasyid Al-Afasy`,
+                  url: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${selectedVerse.id}.mp3`,
                 })
               }
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
@@ -501,10 +612,10 @@ export function MushafBookView({
               type="button"
               onClick={() =>
                 onSendToWriting({
-                  label: `${selectedAyah.surah.englishName} : ${selectedAyah.numberInSurah}`,
-                  arabicText: stripLeadingBasmalah(selectedAyah),
-                  translation: selectedAyah.translation,
-                  sourceRef: `QS. ${selectedAyah.surah.englishName} : ${selectedAyah.numberInSurah}`,
+                  label: `${activeChapter?.nameSimple ?? `Surah ${selectedVerse.surahNumber}`} : ${selectedVerse.verseNumber}`,
+                  arabicText: selectedVerse.fullArabic,
+                  translation: selectedVerse.translation,
+                  sourceRef: `QS. ${activeChapter?.nameSimple ?? selectedVerse.surahNumber} : ${selectedVerse.verseNumber}`,
                 })
               }
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FCF9F2] hover:bg-[#292524]"
@@ -514,7 +625,7 @@ export function MushafBookView({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedAyah(null)}
+              onClick={() => setSelectedVerse(null)}
               aria-label="Tutup detail ayat"
               className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3] hover:text-[#1C1917]"
             >
@@ -524,7 +635,7 @@ export function MushafBookView({
         </div>
       ) : (
         <p className="shrink-0 text-center font-mono text-[11px] text-[#78716C]">
-          Mushaf 2 Halaman (1 Layar Penuh Tanpa Scroll) · Klik ayat untuk terjemahan, audio, atau latihan tulis · Panah ← / → untuk balik halaman
+          Mushaf 15 Baris Standar Madinah (2 Halaman · 1 Layar Tanpa Scroll) · Klik kata/ayat untuk terjemahan, audio, atau latihan tulis
         </p>
       )}
     </div>
