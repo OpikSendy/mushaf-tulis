@@ -16,6 +16,7 @@ import {
   getJointSphereGeometry,
   getMukenahCapeGeometry,
   getMukenahChinWrapGeometry,
+  getMukenahFullGamisGeometry,
   getMukenahHoodGeometry,
   getMukenahSkirtSegmentGeometry,
   getPeciGeometry,
@@ -166,6 +167,7 @@ export function PrayerHumanoidRig3D({
       torsoMale: getSculptedTorsoGeometry("male", torsoHeight),
       torsoFemale: getSculptedTorsoGeometry("female", torsoHeight),
       mukenahCape: getMukenahCapeGeometry(torsoHeight),
+      mukenahFullGamis: getMukenahFullGamisGeometry(RIG_DIMENSIONS.standingPelvisY),
       neck: getSculptedLimbGeometry(0.044, 0.048, neckHeight + 0.015),
       head: getSculptedHeadGeometry(headRadius),
       peci: getPeciGeometry(headRadius),
@@ -503,6 +505,7 @@ export function PrayerHumanoidRig3D({
   });
 
   const isMale = gender === "male";
+  const isStandingStraight = stage.poses[gender].leftKnee[0] < 0.35;
 
   return (
     <group position={[0, RIG_DIMENSIONS.sajadahTopY, 0]}>
@@ -518,6 +521,23 @@ export function PrayerHumanoidRig3D({
             roughness={0.85}
           />
         </mesh>
+
+        {/* Wide Unified Gamis Mukenah Skirt covering legs & feet to sajadah when standing */}
+        {!isMale && isStandingStraight && (
+          <group>
+            <mesh geometry={geos.mukenahFullGamis} castShadow receiveShadow>
+              <meshStandardMaterial color={PALETTE.mukenah} roughness={0.85} />
+            </mesh>
+            <mesh
+              position={[0, -RIG_DIMENSIONS.standingPelvisY + 0.02, 0]}
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[1.08, 0.92, 1]}
+            >
+              <torusGeometry args={[0.292, 0.0045, 8, 36]} />
+              <meshStandardMaterial color={PALETTE.mukenahGold} roughness={0.72} />
+            </mesh>
+          </group>
+        )}
 
         {/* Torso */}
         <group
@@ -889,10 +909,11 @@ export function PrayerHumanoidRig3D({
           </group>
         </group>
 
-        {/* Left Leg (+X) */}
+        {/* Left Leg (+X) — hidden under unified Gamis skirt when standing in female mode */}
         <group
           ref={leftHipRef}
           position={[RIG_DIMENSIONS.hipHalfWidth, 0, 0]}
+          visible={isMale || !isStandingStraight}
         >
           <mesh geometry={geos.hipJoint} castShadow>
             <meshStandardMaterial
@@ -932,12 +953,11 @@ export function PrayerHumanoidRig3D({
             ref={leftKneeRef}
             position={[0, -RIG_DIMENSIONS.kneeToHip, 0]}
           >
-            <mesh geometry={geos.kneeJoint} castShadow>
-              <meshStandardMaterial
-                color={isMale ? PALETTE.trousers : PALETTE.mukenah}
-                roughness={0.86}
-              />
-            </mesh>
+            {isMale && (
+              <mesh geometry={geos.kneeJoint} castShadow>
+                <meshStandardMaterial color={PALETTE.trousers} roughness={0.86} />
+              </mesh>
+            )}
             <mesh
               geometry={isMale ? geos.shinMale : geos.mukenahSkirtLower}
               castShadow
@@ -966,19 +986,26 @@ export function PrayerHumanoidRig3D({
               position={[0, -RIG_DIMENSIONS.ankleToKnee, 0]}
             >
               <mesh geometry={geos.ankleJoint} castShadow>
-                <meshStandardMaterial color={PALETTE.skin} roughness={0.74} />
+                <meshStandardMaterial
+                  color={isMale ? PALETTE.skin : PALETTE.mukenah}
+                  roughness={0.8}
+                />
               </mesh>
               <mesh geometry={geos.foot} castShadow receiveShadow>
-                <meshStandardMaterial color={PALETTE.skin} roughness={0.76} />
+                <meshStandardMaterial
+                  color={isMale ? PALETTE.skin : PALETTE.mukenah}
+                  roughness={0.82}
+                />
               </mesh>
             </group>
           </group>
         </group>
 
-        {/* Right Leg (-X) */}
+        {/* Right Leg (-X) — hidden under unified Gamis skirt when standing in female mode */}
         <group
           ref={rightHipRef}
           position={[-RIG_DIMENSIONS.hipHalfWidth, 0, 0]}
+          visible={isMale || !isStandingStraight}
         >
           <mesh geometry={geos.hipJoint} castShadow>
             <meshStandardMaterial
@@ -1017,12 +1044,11 @@ export function PrayerHumanoidRig3D({
             ref={rightKneeRef}
             position={[0, -RIG_DIMENSIONS.kneeToHip, 0]}
           >
-            <mesh geometry={geos.kneeJoint} castShadow>
-              <meshStandardMaterial
-                color={isMale ? PALETTE.trousers : PALETTE.mukenah}
-                roughness={0.86}
-              />
-            </mesh>
+            {isMale && (
+              <mesh geometry={geos.kneeJoint} castShadow>
+                <meshStandardMaterial color={PALETTE.trousers} roughness={0.86} />
+              </mesh>
+            )}
             <mesh
               geometry={isMale ? geos.shinMale : geos.mukenahSkirtLower}
               castShadow
@@ -1051,10 +1077,16 @@ export function PrayerHumanoidRig3D({
               position={[0, -RIG_DIMENSIONS.ankleToKnee, 0]}
             >
               <mesh geometry={geos.ankleJoint} castShadow>
-                <meshStandardMaterial color={PALETTE.skin} roughness={0.74} />
+                <meshStandardMaterial
+                  color={isMale ? PALETTE.skin : PALETTE.mukenah}
+                  roughness={0.8}
+                />
               </mesh>
               <mesh geometry={geos.foot} castShadow receiveShadow>
-                <meshStandardMaterial color={PALETTE.skin} roughness={0.76} />
+                <meshStandardMaterial
+                  color={isMale ? PALETTE.skin : PALETTE.mukenah}
+                  roughness={0.82}
+                />
               </mesh>
             </group>
           </group>

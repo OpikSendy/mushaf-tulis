@@ -594,16 +594,16 @@ export function getMukenahChinWrapGeometry(
 }
 
 export function getMukenahCapeGeometry(height: number): THREE.BufferGeometry {
-  const key = `mukenah_cape_${height.toFixed(3)}`;
+  const key = `mukenah_cape_v2_${height.toFixed(3)}`;
   return getOrCreateGeometry(key, () => {
     const pts = [
-      new THREE.Vector2(0.245, -0.13),
-      new THREE.Vector2(0.228, -0.04),
-      new THREE.Vector2(0.205, height * 0.18),
-      new THREE.Vector2(0.182, height * 0.46),
-      new THREE.Vector2(0.165, height * 0.76),
-      new THREE.Vector2(0.132, height * 0.94),
-      new THREE.Vector2(0.072, height + 0.015),
+      new THREE.Vector2(0.272, -0.15),
+      new THREE.Vector2(0.252, -0.04),
+      new THREE.Vector2(0.224, height * 0.18),
+      new THREE.Vector2(0.195, height * 0.46),
+      new THREE.Vector2(0.172, height * 0.76),
+      new THREE.Vector2(0.138, height * 0.94),
+      new THREE.Vector2(0.078, height + 0.015),
     ];
     const geo = new THREE.LatheGeometry(pts, 28);
     // Gentle vertical fabric pleats along circumference
@@ -616,8 +616,40 @@ export function getMukenahCapeGeometry(height: number): THREE.BufferGeometry {
         const angle = Math.atan2(z, x);
         const hemWeight = THREE.MathUtils.clamp(1 - y / height, 0, 1);
         const wave = 1 + Math.sin(angle * 10) * 0.025 * hemWeight;
-        pos.setX(i, x * wave * 1.14);
-        pos.setZ(i, z * wave * 0.9);
+        pos.setX(i, x * wave * 1.12);
+        pos.setZ(i, z * wave * 0.92);
+      }
+      pos.needsUpdate = true;
+    }
+    geo.computeVertexNormals();
+    return geo;
+  });
+}
+
+export function getMukenahFullGamisGeometry(totalHeight: number): THREE.BufferGeometry {
+  const key = `mukenah_full_gamis_${totalHeight.toFixed(3)}`;
+  return getOrCreateGeometry(key, () => {
+    // Wide A-line gamis skirt from pelvis (y=+0.08) all the way down to sajadah (y=-totalHeight+0.01)
+    const bottomY = -totalHeight + 0.012;
+    const pts = [
+      new THREE.Vector2(0.295, bottomY),
+      new THREE.Vector2(0.278, bottomY + totalHeight * 0.24),
+      new THREE.Vector2(0.254, bottomY + totalHeight * 0.52),
+      new THREE.Vector2(0.226, bottomY + totalHeight * 0.78),
+      new THREE.Vector2(0.195, 0.06),
+    ];
+    const geo = new THREE.LatheGeometry(pts, 30);
+    const pos = geo.attributes.position;
+    if (pos) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const angle = Math.atan2(z, x);
+        const hemWeight = THREE.MathUtils.clamp((-y) / totalHeight, 0, 1);
+        const fold = 1 + Math.sin(angle * 12) * 0.028 * hemWeight;
+        pos.setX(i, x * fold * 1.08);
+        pos.setZ(i, z * fold * 0.92);
       }
       pos.needsUpdate = true;
     }
