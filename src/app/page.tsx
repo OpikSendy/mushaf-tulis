@@ -4,10 +4,15 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookMarked,
   BookOpen,
+  Maximize2,
+  Minimize2,
+  Moon,
   Pause,
   PenTool,
   Play,
   Repeat,
+  Sun,
+  Sunset,
   Volume2,
   X,
 } from "lucide-react";
@@ -18,6 +23,7 @@ import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
 
 type StudioMode = "MUSHAF" | "QURAN" | "WRITING";
 export type RepeatMode = 1 | 3 | "loop";
+export type ReadingAtmosphere = "warm" | "sepia" | "night";
 
 interface SurahQueueState {
   surahNo: number;
@@ -27,9 +33,13 @@ interface SurahQueueState {
   repeatDone: number;
 }
 
+const ATMOSPHERE_STORAGE_KEY = "mushaf-tulis-atmosphere-v1";
+
 export default function MushafTulisPage() {
   const [mode, setMode] = useState<StudioMode>("MUSHAF");
   const [writingTarget, setWritingTarget] = useState<WritingTarget | null>(null);
+  const [atmosphere, setAtmosphere] = useState<ReadingAtmosphere>("warm");
+  const [zenMode, setZenMode] = useState<boolean>(false);
 
   // Persistent Global Murottal Player + Sequential Ayat Queue
   const [activeTrack, setActiveTrack] = useState<AudioTrack | null>(null);
@@ -47,6 +57,27 @@ export default function MushafTulisPage() {
   }, [repeatMode]);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem(ATMOSPHERE_STORAGE_KEY) as ReadingAtmosphere | null;
+      if (saved === "warm" || saved === "sepia" || saved === "night") {
+        setAtmosphere(saved);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && zenMode) {
+        setZenMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [zenMode]);
+
+  useEffect(() => {
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
@@ -55,6 +86,15 @@ export default function MushafTulisPage() {
       preloadRef.current = null;
     };
   }, []);
+
+  const handleChangeAtmosphere = (next: ReadingAtmosphere) => {
+    setAtmosphere(next);
+    try {
+      localStorage.setItem(ATMOSPHERE_STORAGE_KEY, next);
+    } catch {
+      // Ignore
+    }
+  };
 
   const playQueueAtIndex = useCallback((queue: SurahQueueState) => {
     const ayat = queue.ayahs[queue.index];
@@ -84,7 +124,6 @@ export default function MushafTulisPage() {
     setActiveTrack(track);
     setIsAudioPlaying(true);
 
-    // Preload next ayah seamlessly
     const nextAyat = queue.ayahs[queue.index + 1];
     if (nextAyat?.audio?.["05"]) {
       const pre = new Audio(nextAyat.audio["05"]);
@@ -130,7 +169,6 @@ export default function MushafTulisPage() {
       if (!targetAyat) return;
       const targetKey = `${surahNo}:${targetAyat.nomorAyat}`;
 
-      // If clicking the exact currently active ayah, toggle play/pause
       if (activeTrack?.key === targetKey && audioRef.current) {
         if (isAudioPlaying) {
           audioRef.current.pause();
@@ -198,6 +236,7 @@ export default function MushafTulisPage() {
   }, []);
 
   const handleSendToWriting = (target: WritingTarget) => {
+    setZenMode(false);
     setWritingTarget(target);
     setMode("WRITING");
   };
@@ -205,105 +244,169 @@ export default function MushafTulisPage() {
   const activeAudioKey = isAudioPlaying ? activeTrack?.key ?? null : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F3EA] text-[#1C1917] lg:h-screen lg:overflow-hidden">
-      {/* Slim Header, Persistent Murottal Mini-Player & Mode Switcher */}
-      <header className="shrink-0 border-b border-[#DFD7C8] bg-[#FCF9F2]/95 px-4 py-2 backdrop-blur-sm sm:px-6">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#14532D]/25 bg-[#E8F0EA]">
-              <BookOpen className="h-4 w-4 text-[#14532D]" />
+    <div
+      data-atmosphere={atmosphere}
+      className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-500 ease-out lg:h-screen lg:overflow-hidden"
+    >
+      {/* Slim Soft Header (Hidden smoothly in Mode Tenang) */}
+      {!zenMode && (
+        <header className="shrink-0 border-b border-[var(--border-soft)] bg-[var(--bg-paper)]/90 px-4 py-2 backdrop-blur-md transition-colors duration-500 sm:px-6">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)]">
+                <BookOpen className="h-4 w-4 text-[var(--accent-emerald)]" />
+              </div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                  Mushaf &amp; Tulis
+                </h1>
+                <span className="hidden rounded-full border border-[var(--border-soft)] bg-[var(--bg-muted)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-gold)] sm:inline">
+                  Sanctuary Edition
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight text-[#1C1917]">
-                Mushaf &amp; Tulis
-              </h1>
-              <span className="hidden rounded-full border border-[#D8CEBE] bg-[#F2ECE0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#92400E] sm:inline">
-                Al-Qur&apos;an + Khat Studio
-              </span>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Persistent Murottal Mini-Bar (visible across ALL modes while active) */}
-            {activeTrack && (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#14532D]/30 bg-[#E8F0EA] px-2.5 py-1 text-xs text-[#14532D]">
-                <Volume2 className={`h-3.5 w-3.5 shrink-0 ${isAudioPlaying ? "animate-pulse" : ""}`} />
-                <span className="max-w-[160px] truncate font-semibold">{activeTrack.title}</span>
-                {activeQueueSurahNo !== null && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Persistent Murottal Mini-Bar */}
+              {activeTrack && (
+                <div className="flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)] px-2.5 py-1 text-xs text-[var(--accent-emerald)] transition-all duration-300">
+                  <Volume2 className={`h-3.5 w-3.5 shrink-0 ${isAudioPlaying ? "animate-pulse" : ""}`} />
+                  <span className="max-w-[150px] truncate font-semibold">{activeTrack.title}</span>
+                  {activeQueueSurahNo !== null && (
+                    <button
+                      type="button"
+                      onClick={handleCycleRepeatMode}
+                      title="Mode Ulangi Ayat (1x / 3x / Loop)"
+                      className="inline-flex items-center gap-0.5 rounded-md border border-[var(--border-soft)] bg-[var(--bg-paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent-emerald)]"
+                    >
+                      <Repeat className="h-2.5 w-2.5" />
+                      <span>{repeatMode === "loop" ? "∞" : `${repeatMode}×`}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={handleCycleRepeatMode}
-                    title="Mode Ulangi Ayat (1x / 3x / Loop)"
-                    className="inline-flex items-center gap-0.5 rounded-md border border-[#14532D]/25 bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D] hover:bg-white"
+                    onClick={() => handleToggleAudio(activeTrack)}
+                    aria-label={isAudioPlaying ? "Jeda Murottal" : "Putar Murottal"}
+                    className="rounded-md bg-[var(--accent-emerald)] p-1 text-white opacity-90 hover:opacity-100"
                   >
-                    <Repeat className="h-2.5 w-2.5" />
-                    <span>{repeatMode === "loop" ? "∞" : `${repeatMode}×`}</span>
+                    {isAudioPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleToggleAudio(activeTrack)}
-                  aria-label={isAudioPlaying ? "Jeda Murottal" : "Putar Murottal"}
-                  className="rounded-md bg-[#14532D] p-1 text-white hover:bg-[#166534]"
-                >
-                  {isAudioPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStopAudio}
-                  aria-label="Hentikan Murottal"
-                  className="rounded-md p-0.5 text-[#14532D]/70 hover:bg-[#D5E4DA] hover:text-[#14532D]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={handleStopAudio}
+                    aria-label="Hentikan Murottal"
+                    className="rounded-md p-0.5 opacity-70 hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
-            {/* Primary 3-Mode Switcher */}
-            <nav
-              aria-label="Mode Belajar"
-              className="flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-[#EFECE3] p-1"
-            >
-              <button
-                type="button"
-                onClick={() => setMode("MUSHAF")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  mode === "MUSHAF"
-                    ? "bg-[#92400E] text-white shadow-xs"
-                    : "text-[#57534E] hover:bg-[#E4DFD3]"
-                }`}
+              {/* 3 Soft Reading Atmospheres */}
+              <div
+                aria-label="Suasana Kertas"
+                className="flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-0.5"
               >
-                <BookMarked className="h-3.5 w-3.5" />
-                <span>Mushaf Buku</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("QURAN")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  mode === "QURAN"
-                    ? "bg-[#14532D] text-white shadow-xs"
-                    : "text-[#57534E] hover:bg-[#E4DFD3]"
-                }`}
+                {[
+                  { id: "warm" as const, label: "Hangat", icon: Sun },
+                  { id: "sepia" as const, label: "Senja", icon: Sunset },
+                  { id: "night" as const, label: "Malam", icon: Moon },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active = atmosphere === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleChangeAtmosphere(item.id)}
+                      title={`Suasana ${item.label}`}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all duration-300 ${
+                        active
+                          ? "bg-[var(--bg-paper)] text-[var(--text-primary)] shadow-xs"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <Icon className="h-3 w-3" />
+                      <span className="hidden md:inline">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Mode Tenang (Zen Focus) */}
+              {mode !== "WRITING" && (
+                <button
+                  type="button"
+                  onClick={() => setZenMode(true)}
+                  title="Mode Tenang — sembunyikan bar untuk baca khusyuk"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-all duration-300 hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Maximize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
+                  <span className="hidden sm:inline">Mode Tenang</span>
+                </button>
+              )}
+
+              {/* Soft 3-Mode Switcher */}
+              <nav
+                aria-label="Mode Belajar"
+                className="flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-1"
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>114 Surah</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("WRITING")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  mode === "WRITING"
-                    ? "bg-[#1C1917] text-[#FCF9F2] shadow-xs"
-                    : "text-[#57534E] hover:bg-[#E4DFD3]"
-                }`}
-              >
-                <PenTool className="h-3.5 w-3.5" />
-                <span>Nulis Sendiri</span>
-              </button>
-            </nav>
+                <button
+                  type="button"
+                  onClick={() => setMode("MUSHAF")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
+                    mode === "MUSHAF"
+                      ? "bg-[var(--accent-gold)] text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
+                  }`}
+                >
+                  <BookMarked className="h-3.5 w-3.5" />
+                  <span>Mushaf Buku</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("QURAN")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
+                    mode === "QURAN"
+                      ? "bg-[var(--accent-emerald)] text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>114 Surah</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZenMode(false);
+                    setMode("WRITING");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
+                    mode === "WRITING"
+                      ? "bg-[var(--accent-emerald)] text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
+                  }`}
+                >
+                  <PenTool className="h-3.5 w-3.5" />
+                  <span>Nulis Sendiri</span>
+                </button>
+              </nav>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
+
+      {/* Floating Subtle Exit Pill in Mode Tenang */}
+      {zenMode && (
+        <button
+          type="button"
+          onClick={() => setZenMode(false)}
+          className="fixed top-3 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-soft)] bg-[var(--bg-paper)]/85 px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-[var(--bg-paper)] hover:text-[var(--text-primary)]"
+        >
+          <Minimize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
+          <span>Keluar Mode Tenang (Esc)</span>
+        </button>
+      )}
 
       {/* Main Content */}
       <main className="flex flex-1 min-h-0 flex-col">
@@ -312,6 +415,7 @@ export default function MushafTulisPage() {
             onSendToWriting={handleSendToWriting}
             activeAudioKey={activeAudioKey}
             onToggleAudio={handleToggleAudio}
+            zenMode={zenMode}
           />
         ) : mode === "QURAN" ? (
           <FullQuranReader
@@ -323,6 +427,7 @@ export default function MushafTulisPage() {
             onCycleRepeatMode={handleCycleRepeatMode}
             onStartSurahQueue={handleStartSurahQueue}
             onToggleAudio={handleToggleAudio}
+            zenMode={zenMode}
           />
         ) : (
           <ArabicWritingStudio externalTarget={writingTarget} />

@@ -31,6 +31,7 @@ export interface FullQuranReaderProps {
     startIndex?: number,
   ) => void;
   onToggleAudio: (track: AudioTrack) => void;
+  zenMode?: boolean;
 }
 
 const BOOKMARK_STORAGE_KEY = "mushaf-tulis-bookmarks-v1";
@@ -52,6 +53,7 @@ export function FullQuranReader({
   onCycleRepeatMode,
   onStartSurahQueue,
   onToggleAudio,
+  zenMode = false,
 }: FullQuranReaderProps) {
   const [surahList, setSurahList] = useState<SurahSummary[]>([]);
   const [listLoading, setListLoading] = useState<boolean>(true);
@@ -201,8 +203,9 @@ export function FullQuranReader({
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-1 min-h-0 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
-      {/* Left Sidebar: 114 Surah Navigator */}
-      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] shadow-xs lg:w-[320px] xl:w-[340px]">
+      {/* Left Sidebar: 114 Surah Navigator (Hidden in Mode Tenang) */}
+      {!zenMode && (
+        <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-[0_6px_24px_-10px_rgba(28,25,23,0.06)] transition-colors duration-500 lg:w-[320px] xl:w-[340px]">
         <div className="border-b border-[#EAE3D5] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -293,9 +296,10 @@ export function FullQuranReader({
           )}
         </div>
       </aside>
+      )}
 
       {/* Main Mushaf Reading Area */}
-      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] shadow-xs">
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-[0_6px_24px_-10px_rgba(28,25,23,0.06)] transition-colors duration-500">
         {/* Learning Controls Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE3D5] bg-[#F7F3EA]/70 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -455,19 +459,19 @@ export function FullQuranReader({
                       ref={(el) => {
                         ayatRefs.current[audioKey] = el;
                       }}
-                      className={`rounded-2xl border p-4 sm:p-5 transition-all duration-300 ${
+                      className={`rounded-2xl border p-4 sm:p-5 transition-all duration-500 ease-out ${
                         isPlaying
-                          ? "border-[#14532D] bg-[#EAF3ED] shadow-md ring-2 ring-[#14532D]/20"
-                          : "border-[#E5DEC9] bg-[#FAF6EC] hover:border-[#CBBFA8]"
+                          ? "border-[var(--accent-emerald)] bg-[var(--bg-accent-soft)] shadow-md ring-2 ring-[var(--accent-emerald)]/15"
+                          : "border-[var(--border-soft)] bg-[var(--bg-card)] hover:border-[var(--border-ornament)]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 border-b border-[#ECE5D5] pb-2.5">
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-soft)] pb-2.5">
                         <div className="flex items-center gap-2">
                           <span
                             className={`rounded-lg px-2.5 py-0.5 font-mono text-xs font-bold transition-colors ${
                               isPlaying
-                                ? "bg-[#14532D] text-white"
-                                : "border border-[#DDD5C7] bg-[#F2ECE0] text-[#14532D]"
+                                ? "bg-[var(--accent-emerald)] text-white"
+                                : "border border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--accent-emerald)]"
                             }`}
                           >
                             QS {activeSurah.nomor}:{ayat.nomorAyat}
@@ -556,17 +560,17 @@ export function FullQuranReader({
                       >
                         <p
                           dir="rtl"
-                          className={`font-arabic text-[#1C1917] transition-all ${arabicTextSizeClass} ${
+                          className={`font-arabic text-[var(--text-primary)] transition-all duration-300 ${arabicTextSizeClass} ${
                             isRevealed ? "blur-none select-text" : "blur-md select-none opacity-45"
                           }`}
                         >
                           {ayat.teksArab}{" "}
-                          <span className="mx-1 inline-block text-xl text-[#92400E]">
+                          <span className="mx-1 inline-block text-xl text-[var(--accent-gold)]">
                             ﴿{toArabicIndic(ayat.nomorAyat)}﴾
                           </span>
                         </p>
                         {hafalanMode && !isRevealed && (
-                          <p className="mt-1 text-right font-mono text-[10px] text-[#92400E]">
+                          <p className="mt-1 text-right font-mono text-[10px] text-[var(--accent-gold)]">
                             Mode Hafalan aktif — klik ayat untuk mengintip teks Arab
                           </p>
                         )}
@@ -574,14 +578,14 @@ export function FullQuranReader({
 
                       {/* Transliteration & Indonesian Translation */}
                       {(showTranslit || showTranslation) && (
-                        <div className="mt-3 space-y-1.5 border-t border-[#ECE5D5] pt-3">
+                        <div className="mt-3 space-y-1.5 border-t border-[var(--border-soft)] pt-3">
                           {showTranslit && (
-                            <p className="text-xs italic leading-relaxed text-[#92400E]">
+                            <p className="text-xs italic leading-relaxed text-[var(--accent-gold)]">
                               {ayat.teksLatin}
                             </p>
                           )}
                           {showTranslation && (
-                            <p className="text-sm leading-relaxed text-[#44403C]">
+                            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                               {ayat.teksIndonesia}
                             </p>
                           )}

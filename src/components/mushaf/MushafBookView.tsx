@@ -24,6 +24,7 @@ export interface MushafBookViewProps {
   onSendToWriting: (target: WritingTarget) => void;
   activeAudioKey: string | null;
   onToggleAudio: (track: AudioTrack) => void;
+  zenMode?: boolean;
 }
 
 interface ChapterInfo {
@@ -139,6 +140,7 @@ export function MushafBookView({
   onSendToWriting,
   activeAudioKey,
   onToggleAudio,
+  zenMode = false,
 }: MushafBookViewProps) {
   const [rightPageNo, setRightPageNo] = useState<number>(1);
   const [ribbonPage, setRibbonPage] = useState<number>(1);
@@ -305,9 +307,9 @@ export function MushafBookView({
 
     return (
       <div
-        className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#FBF6EA] p-1.5 sm:p-2.5 ${
+        className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[var(--bg-paper)] p-1.5 transition-colors duration-500 sm:p-2.5 ${
           side === "right"
-            ? "lg:rounded-r-xl lg:border-l lg:border-[#DFD4BC]"
+            ? "lg:rounded-r-xl lg:border-l lg:border-[var(--border-soft)]"
             : "lg:rounded-l-xl"
         }`}
       >
@@ -315,8 +317,8 @@ export function MushafBookView({
         <div
           className={`pointer-events-none absolute inset-y-0 w-6 ${
             side === "right"
-              ? "left-0 bg-gradient-to-r from-[#2D2118]/12 to-transparent"
-              : "right-0 bg-gradient-to-l from-[#2D2118]/12 to-transparent"
+              ? "left-0 bg-gradient-to-r from-black/10 to-transparent"
+              : "right-0 bg-gradient-to-l from-black/10 to-transparent"
           }`}
         />
 
@@ -328,20 +330,20 @@ export function MushafBookView({
               side === "right" ? "right-6" : "left-6"
             }`}
           >
-            <div className="h-7 w-3.5 border-x border-[#C5AA7A]/60 bg-[#14532D] shadow-md" />
-            <div className="h-0 w-0 border-x-[7px] border-t-[5px] border-x-transparent border-t-[#14532D]" />
+            <div className="h-7 w-3.5 border-x border-[var(--border-ornament)]/60 bg-[var(--accent-emerald)] shadow-sm" />
+            <div className="h-0 w-0 border-x-[7px] border-t-[5px] border-x-transparent border-t-[var(--accent-emerald)]" />
           </div>
         )}
 
         {/* Double Ornamental Mushaf Border */}
-        <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[#C5AA7A] p-0.5">
-          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[#DFC99B] px-3 py-1.5 sm:px-4 sm:py-2">
+        <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[var(--border-ornament)]/75 p-0.5">
+          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[var(--border-ornament)]/40 px-3 py-1.5 sm:px-4 sm:py-2">
             {/* Compact Top Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E5D7B8] pb-1 text-xs text-[#6B5434]">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-soft)] pb-1 text-xs text-[var(--text-secondary)]">
               <span className="font-mono text-[11px] font-semibold">
                 Juz {data?.juz ?? "—"}
               </span>
-              <span className="font-arabic text-base font-bold text-[#14532D]">
+              <span className="font-arabic text-base font-bold text-[var(--accent-emerald)]">
                 {surahHeaderLabel || "..."}
               </span>
               <button
@@ -349,8 +351,8 @@ export function MushafBookView({
                 onClick={() => toggleRibbon(pageNo)}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
                   hasRibbon
-                    ? "bg-[#14532D] text-white"
-                    : "text-[#8A714C] hover:bg-[#EFE6D2]"
+                    ? "bg-[var(--accent-emerald)] text-white"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
                 }`}
               >
                 <Bookmark className="h-3 w-3" />
@@ -362,7 +364,7 @@ export function MushafBookView({
             <div className="flex flex-1 min-h-0 flex-col justify-between overflow-hidden py-1">
               {loading && !data ? (
                 <div className="flex flex-1 items-center justify-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-[#14532D]" />
+                  <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-emerald)]" />
                 </div>
               ) : (
                 <div className="grid flex-1 min-h-0 grid-rows-[repeat(15,minmax(0,1fr))]">
@@ -378,9 +380,9 @@ export function MushafBookView({
                       return (
                         <div
                           key={`line-${lineNo}`}
-                          className="flex items-center justify-center rounded-md border border-[#C5AA7A] bg-[#F3E9D2]/90 px-3"
+                          className="flex items-center justify-center rounded-md border border-[var(--border-ornament)]/70 bg-[var(--bg-muted)]/80 px-3"
                         >
-                          <span className="font-arabic text-lg font-bold leading-none text-[#14532D] sm:text-xl">
+                          <span className="font-arabic text-lg font-bold leading-none text-[var(--accent-emerald)] sm:text-xl">
                             سُورَةُ {chName}
                           </span>
                         </div>
@@ -394,7 +396,7 @@ export function MushafBookView({
                           dir="rtl"
                           className="flex items-center justify-center"
                         >
-                          <span className="font-arabic text-[19px] leading-none text-[#1C1917] sm:text-[22px]">
+                          <span className="font-arabic text-[19px] leading-none text-[var(--text-primary)] sm:text-[22px]">
                             بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                           </span>
                         </div>
@@ -421,18 +423,18 @@ export function MushafBookView({
                                 const meta = data?.versesByKey[w.verseKey];
                                 if (meta) setSelectedVerse(meta);
                               }}
-                              className={`font-arabic cursor-pointer rounded px-[1px] leading-none transition-colors ${
+                              className={`font-arabic cursor-pointer rounded px-[1px] leading-none transition-colors duration-200 ${
                                 isEnd
-                                  ? "text-[16px] text-[#92400E] sm:text-[18px]"
+                                  ? "text-[16px] text-[var(--accent-gold)] sm:text-[18px]"
                                   : isOpeningSpread
                                     ? "text-[23px] sm:text-[26px] xl:text-[28px]"
                                     : "text-[20px] sm:text-[23px] xl:text-[25px]"
                               } ${
                                 isSelected
-                                  ? "bg-[#E7D8B1] text-[#14532D]"
+                                  ? "bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]"
                                   : isEnd
-                                    ? "hover:bg-[#F1E8D3]"
-                                    : "text-[#1C1917] hover:bg-[#F1E8D3]"
+                                    ? "hover:bg-[var(--bg-muted)]"
+                                    : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
                               }`}
                             >
                               {isEnd ? `﴿${w.textUthmani}﴾` : w.textUthmani}
@@ -447,8 +449,8 @@ export function MushafBookView({
             </div>
 
             {/* Bottom Page Number */}
-            <div className="flex shrink-0 items-center justify-center border-t border-[#E5D7B8] pt-1">
-              <span className="rounded-full border border-[#D4BC8E] bg-[#F4EAD2] px-3 py-0.5 font-arabic text-xs font-bold leading-none text-[#6B5434]">
+            <div className="flex shrink-0 items-center justify-center border-t border-[var(--border-soft)] pt-1">
+              <span className="rounded-full border border-[var(--border-ornament)]/60 bg-[var(--bg-muted)] px-3 py-0.5 font-arabic text-xs font-bold leading-none text-[var(--text-secondary)]">
                 {toArabicIndic(pageNo)} · Hal {pageNo}
               </span>
             </div>
@@ -462,89 +464,91 @@ export function MushafBookView({
 
   return (
     <div className="mx-auto flex w-full max-w-[1680px] flex-1 min-h-0 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-4 sm:py-2.5">
-      {/* Compact Book Navigation Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] px-3.5 py-1.5 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Pilih Juz"
-            value={
-              JUZ_START_PAGES.slice()
-                .reverse()
-                .find((j) => rightPageNo >= j.startPage)?.juz ?? 1
-            }
-            onChange={(e) => {
-              const found = JUZ_START_PAGES.find((j) => j.juz === Number(e.target.value));
-              if (found) goToPage(found.startPage);
-            }}
-            className="rounded-xl border border-[#DDD5C7] bg-[#F7F3EA] px-2.5 py-1 text-xs font-semibold text-[#1C1917] focus:border-[#14532D] focus:outline-none"
-          >
-            {JUZ_START_PAGES.map((j) => (
-              <option key={j.juz} value={j.juz}>
-                {j.label} (Hal {j.startPage})
-              </option>
-            ))}
-          </select>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const p = Number(pageInput);
-              if (!Number.isNaN(p)) goToPage(p);
-            }}
-            className="flex items-center gap-1"
-          >
-            <span className="font-mono text-[11px] text-[#78716C]">Hal</span>
-            <input
-              type="number"
-              min={1}
-              max={604}
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value)}
-              className="w-14 rounded-lg border border-[#DDD5C7] bg-[#F7F3EA] px-2 py-1 font-mono text-xs text-[#1C1917] focus:border-[#14532D] focus:outline-none"
-            />
-            <span className="font-mono text-[11px] text-[#78716C]">/ 604</span>
-            <button
-              type="submit"
-              className="rounded-lg bg-[#EFECE3] px-2 py-1 text-xs font-semibold text-[#1C1917] hover:bg-[#E4DFD3]"
+      {/* Compact Book Navigation Bar (Hidden in Mode Tenang) */}
+      {!zenMode && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3.5 py-1.5 shadow-[0_4px_20px_-8px_rgba(28,25,23,0.06)] transition-colors duration-500">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Pilih Juz"
+              value={
+                JUZ_START_PAGES.slice()
+                  .reverse()
+                  .find((j) => rightPageNo >= j.startPage)?.juz ?? 1
+              }
+              onChange={(e) => {
+                const found = JUZ_START_PAGES.find((j) => j.juz === Number(e.target.value));
+                if (found) goToPage(found.startPage);
+              }}
+              className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none"
             >
-              Buka
+              {JUZ_START_PAGES.map((j) => (
+                <option key={j.juz} value={j.juz}>
+                  {j.label} (Hal {j.startPage})
+                </option>
+              ))}
+            </select>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const p = Number(pageInput);
+                if (!Number.isNaN(p)) goToPage(p);
+              }}
+              className="flex items-center gap-1"
+            >
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">Hal</span>
+              <input
+                type="number"
+                min={1}
+                max={604}
+                value={pageInput}
+                onChange={(e) => setPageInput(e.target.value)}
+                className="w-14 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none"
+              />
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">/ 604</span>
+              <button
+                type="submit"
+                className="rounded-lg bg-[var(--bg-muted)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] hover:opacity-85"
+              >
+                Buka
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => goToPage(ribbonPage)}
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-emerald)] hover:opacity-90"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>Pita Ngaji (Hal {ribbonPage})</span>
             </button>
-          </form>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => goToPage(ribbonPage)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#14532D]/30 bg-[#E8F0EA] px-2.5 py-1 text-xs font-semibold text-[#14532D] hover:bg-[#DCE8DF]"
-          >
-            <Bookmark className="h-3.5 w-3.5" />
-            <span>Pita Ngaji (Hal {ribbonPage})</span>
-          </button>
+          {/* RTL 2-Page Book Turn Controls */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={goNextSpread}
+              disabled={rightPageNo >= 603}
+              title="Halaman Berikutnya (←)"
+              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-35"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Berikutnya</span>
+            </button>
+            <button
+              type="button"
+              onClick={goPrevSpread}
+              disabled={rightPageNo <= 1}
+              title="Halaman Sebelumnya (→)"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] disabled:opacity-35"
+            >
+              <span>Sebelumnya</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-
-        {/* RTL 2-Page Book Turn Controls */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={goNextSpread}
-            disabled={rightPageNo >= 603}
-            title="Halaman Berikutnya (←)"
-            className="inline-flex items-center gap-1 rounded-xl bg-[#14532D] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#166534] disabled:opacity-40"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            <span>Berikutnya</span>
-          </button>
-          <button
-            type="button"
-            onClick={goPrevSpread}
-            disabled={rightPageNo <= 1}
-            title="Halaman Sebelumnya (→)"
-            className="inline-flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-white px-3 py-1 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#EFECE3] disabled:opacity-40"
-          >
-            <span>Sebelumnya</span>
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 p-2 text-center text-xs text-red-700">
@@ -552,9 +556,9 @@ export function MushafBookView({
         </div>
       )}
 
-      {/* Full-Screen 2-Page 15-Line Madinah Mushaf Spread (Zero Scroll) */}
+      {/* Full-Screen 2-Page 15-Line Madinah Mushaf Spread (Soft Matte Cover) */}
       <div
-        className={`flex flex-1 min-h-0 flex-col rounded-[20px] border border-[#4A3728] bg-[#2D2118] p-1.5 shadow-xl transition-transform duration-200 sm:p-2 ${
+        className={`flex flex-1 min-h-0 flex-col rounded-[22px] border border-[var(--book-cover-border)] bg-[var(--book-cover)] p-1.5 shadow-[0_14px_40px_-14px_rgba(28,25,23,0.18)] transition-all duration-300 sm:p-2 ${
           flipDirection === "next"
             ? "-translate-x-1 opacity-90"
             : flipDirection === "prev"
@@ -562,7 +566,7 @@ export function MushafBookView({
               : "translate-x-0 opacity-100"
         }`}
       >
-        <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#B8935A]/45 p-0.5">
+        <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[var(--border-ornament)]/35 p-0.5">
           <div className="grid flex-1 min-h-0 grid-cols-1 overflow-hidden rounded-xl lg:grid-cols-2">
             {render15LinePage(leftData, "left")}
             {render15LinePage(rightData, "right")}
@@ -572,18 +576,18 @@ export function MushafBookView({
 
       {/* Bottom Ayat Inspector Bar (or Quick Tip) */}
       {selectedVerse ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] px-4 py-2 shadow-sm">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-ornament)]/70 bg-[var(--bg-paper)] px-4 py-2 shadow-sm transition-colors duration-300">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-[#14532D] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+              <span className="rounded-md bg-[var(--accent-emerald)] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                 QS {selectedVerse.verseKey}
               </span>
-              <span className="text-xs font-bold text-[#1C1917]">
+              <span className="text-xs font-bold text-[var(--text-primary)]">
                 {activeChapter?.nameSimple ?? `Surah ${selectedVerse.surahNumber}`} · Hal{" "}
                 {selectedVerse.pageNumber} · Juz {selectedVerse.juzNumber}
               </span>
             </div>
-            <p className="mt-0.5 line-clamp-1 text-xs text-[#44403C]">
+            <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
               {selectedVerse.translation || "Terjemahan tidak tersedia."}
             </p>
           </div>
@@ -601,8 +605,8 @@ export function MushafBookView({
               }
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                 isSelectedPlaying
-                  ? "bg-[#14532D] text-white"
-                  : "border border-[#DDD5C7] bg-[#F7F3EA] text-[#1C1917] hover:bg-[#EFECE3]"
+                  ? "bg-[var(--accent-emerald)] text-white"
+                  : "border border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--text-primary)] hover:opacity-85"
               }`}
             >
               {isSelectedPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -618,7 +622,7 @@ export function MushafBookView({
                   sourceRef: `QS. ${activeChapter?.nameSimple ?? selectedVerse.surahNumber} : ${selectedVerse.verseNumber}`,
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FCF9F2] hover:bg-[#292524]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-gold)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
             >
               <PenTool className="h-3.5 w-3.5" />
               <span>Latih Tulis</span>
@@ -627,15 +631,15 @@ export function MushafBookView({
               type="button"
               onClick={() => setSelectedVerse(null)}
               aria-label="Tutup detail ayat"
-              className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3] hover:text-[#1C1917]"
+              className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
       ) : (
-        <p className="shrink-0 text-center font-mono text-[11px] text-[#78716C]">
-          Mushaf 15 Baris Standar Madinah (2 Halaman · 1 Layar Tanpa Scroll) · Klik kata/ayat untuk terjemahan, audio, atau latihan tulis
+        <p className="shrink-0 text-center font-mono text-[11px] text-[var(--text-muted)]">
+          Mushaf 15 Baris Standar Madinah · Klik kata/ayat untuk terjemahan, audio, atau latihan tulis
         </p>
       )}
     </div>
