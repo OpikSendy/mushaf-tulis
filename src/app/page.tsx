@@ -1,9 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   BookMarked,
   BookOpen,
+  Compass,
   Maximize2,
   Minimize2,
   Moon,
@@ -18,11 +25,12 @@ import {
 } from "lucide-react";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
+import { SholatKiblatStudio } from "@/components/sholat/SholatKiblatStudio";
 import { MushafBrandIcon } from "@/components/ui/MushafBrandIcon";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
 import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
 
-type StudioMode = "MUSHAF" | "QURAN" | "WRITING";
+type StudioMode = "MUSHAF" | "QURAN" | "WRITING" | "SHOLAT";
 export type RepeatMode = 1 | 3 | "loop";
 export type ReadingAtmosphere = "warm" | "sepia" | "night";
 
@@ -35,11 +43,43 @@ interface SurahQueueState {
 }
 
 const ATMOSPHERE_STORAGE_KEY = "mushaf-tulis-atmosphere-v1";
+const ATMOSPHERE_EVENT = "mushaf-tulis-atmosphere-change";
+
+function subscribeAtmosphere(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(ATMOSPHERE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(ATMOSPHERE_EVENT, callback);
+  };
+}
+
+function getAtmosphereSnapshot(): ReadingAtmosphere {
+  try {
+    const saved = localStorage.getItem(ATMOSPHERE_STORAGE_KEY);
+    if (saved === "warm" || saved === "sepia" || saved === "night") {
+      return saved;
+    }
+  } catch {
+    // Ignore
+  }
+  return "warm";
+}
+
+function getServerAtmosphereSnapshot(): ReadingAtmosphere {
+  return "warm";
+}
 
 export default function MushafTulisPage() {
   const [mode, setMode] = useState<StudioMode>("MUSHAF");
   const [writingTarget, setWritingTarget] = useState<WritingTarget | null>(null);
-  const [atmosphere, setAtmosphere] = useState<ReadingAtmosphere>("warm");
+  const [atmosphereOverride, setAtmosphereOverride] = useState<ReadingAtmosphere | null>(null);
+  const storedAtmosphere = useSyncExternalStore(
+    subscribeAtmosphere,
+    getAtmosphereSnapshot,
+    getServerAtmosphereSnapshot,
+  );
+  const atmosphere = atmosphereOverride ?? storedAtmosphere;
   const [zenMode, setZenMode] = useState<boolean>(false);
 
   // Persistent Global Murottal Player + Sequential Ayat Queue
@@ -52,21 +92,11 @@ export default function MushafTulisPage() {
   const preloadRef = useRef<HTMLAudioElement | null>(null);
   const queueRef = useRef<SurahQueueState | null>(null);
   const repeatModeRef = useRef<RepeatMode>(1);
+  const playQueueAtIndexRef = useRef<((queue: SurahQueueState) => void) | null>(null);
 
   useEffect(() => {
     repeatModeRef.current = repeatMode;
   }, [repeatMode]);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(ATMOSPHERE_STORAGE_KEY) as ReadingAtmosphere | null;
-      if (saved === "warm" || saved === "sepia" || saved === "night") {
-        setAtmosphere(saved);
-      }
-    } catch {
-      // Ignore
-    }
-  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -89,12 +119,13 @@ export default function MushafTulisPage() {
   }, []);
 
   const handleChangeAtmosphere = (next: ReadingAtmosphere) => {
-    setAtmosphere(next);
+    setAtmosphereOverride(next);
     try {
       localStorage.setItem(ATMOSPHERE_STORAGE_KEY, next);
     } catch {
       // Ignore
     }
+    window.dispatchEvent(new Event(ATMOSPHERE_EVENT));
   };
 
   const playQueueAtIndex = useCallback((queue: SurahQueueState) => {
@@ -140,15 +171,15 @@ export default function MushafTulisPage() {
       }
       const modeVal = repeatModeRef.current;
       if (modeVal === "loop") {
-        playQueueAtIndex({ ...currentQ, repeatDone: currentQ.repeatDone + 1 });
+        playQueueAtIndexRef.current?.({ ...currentQ, repeatDone: currentQ.repeatDone + 1 });
         return;
       }
       if (modeVal === 3 && currentQ.repeatDone + 1 < 3) {
-        playQueueAtIndex({ ...currentQ, repeatDone: currentQ.repeatDone + 1 });
+        playQueueAtIndexRef.current?.({ ...currentQ, repeatDone: currentQ.repeatDone + 1 });
         return;
       }
       if (currentQ.index + 1 < currentQ.ayahs.length) {
-        playQueueAtIndex({
+        playQueueAtIndexRef.current?.({
           ...currentQ,
           index: currentQ.index + 1,
           repeatDone: 0,
@@ -163,6 +194,10 @@ export default function MushafTulisPage() {
     audio.onerror = () => setIsAudioPlaying(false);
     audio.play().catch(() => setIsAudioPlaying(false));
   }, []);
+
+  useEffect(() => {
+    playQueueAtIndexRef.current = playQueueAtIndex;
+  }, [playQueueAtIndex]);
 
   const handleStartSurahQueue = useCallback(
     (surahNo: number, surahName: string, ayahs: AyatItem[], startIndex = 0) => {
@@ -252,7 +287,7 @@ export default function MushafTulisPage() {
       {/* Balanced 3-Zone Soft Header (Hidden smoothly in Mode Tenang) */}
       {!zenMode && (
         <header className="shrink-0 border-b border-[var(--border-soft)] bg-[var(--bg-paper)]/90 px-4 py-2 backdrop-blur-md transition-colors duration-500 sm:px-6">
-          <div className="mx-auto grid max-w-[1680px] grid-cols-1 items-center gap-2.5 lg:grid-cols-3">
+          <div className="mx-auto grid max-w-[1680px] grid-cols-1 items-center gap-2.5 lg:grid-cols-[minmax(180px,1fr)_auto_minmax(180px,1fr)]">
             {/* Left: Custom Brand Icon + Title */}
             <div className="flex items-center justify-between gap-3 lg:justify-start">
               <div className="flex items-center gap-2.5">
@@ -297,12 +332,12 @@ export default function MushafTulisPage() {
             {/* Center: Airy Segmented Pill Tab Bar */}
             <nav
               aria-label="Mode Belajar"
-              className="mx-auto flex w-full max-w-md items-center justify-center gap-1 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-muted)]/90 p-1 shadow-xs"
+              className="mx-auto grid w-full max-w-2xl grid-cols-2 items-center gap-1 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-muted)]/90 p-1 shadow-xs sm:inline-flex sm:w-auto sm:justify-center"
             >
               <button
                 type="button"
                 onClick={() => setMode("MUSHAF")}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
                   mode === "MUSHAF"
                     ? "bg-[var(--bg-paper)] text-[var(--accent-gold)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -314,7 +349,7 @@ export default function MushafTulisPage() {
               <button
                 type="button"
                 onClick={() => setMode("QURAN")}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
                   mode === "QURAN"
                     ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -329,7 +364,7 @@ export default function MushafTulisPage() {
                   setZenMode(false);
                   setMode("WRITING");
                 }}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
                   mode === "WRITING"
                     ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -337,6 +372,19 @@ export default function MushafTulisPage() {
               >
                 <PenTool className="h-3.5 w-3.5" />
                 <span>Nulis Sendiri</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tab-sholat"
+                onClick={() => setMode("SHOLAT")}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "SHOLAT"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" />
+                <span>Sholat &amp; Kiblat</span>
               </button>
             </nav>
 
@@ -456,8 +504,10 @@ export default function MushafTulisPage() {
             onToggleAudio={handleToggleAudio}
             zenMode={zenMode}
           />
-        ) : (
+        ) : mode === "WRITING" ? (
           <ArabicWritingStudio externalTarget={writingTarget} />
+        ) : (
+          <SholatKiblatStudio atmosphere={atmosphere} zenMode={zenMode} />
         )}
       </main>
     </div>
