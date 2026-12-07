@@ -2,33 +2,53 @@ import type { PrayerStageId } from "@/types/prayer";
 
 const AL_FATIHAH_AYAH_IDS = [1, 2, 3, 4, 5, 6, 7];
 const AL_IKHLAS_AYAH_IDS = [6222, 6223, 6224, 6225];
+const TRANSITION_PAUSE_MS = 800;
+
+const LOCAL_STAGE_AUDIO: Partial<Record<PrayerStageId, string>> = {
+  "takbiratul-ihram": "/audio/sholat/takbir.mp3",
+  "doa-iftitah": "/audio/sholat/iftitah.mp3",
+  rukuk: "/audio/sholat/rukuk.mp3",
+  itidal: "/audio/sholat/itidal.mp3",
+  "sujud-1": "/audio/sholat/sujud.mp3",
+  "duduk-iftirasy": "/audio/sholat/iftirasy.mp3",
+  "sujud-2": "/audio/sholat/sujud.mp3",
+  "duduk-tawarruk": "/audio/sholat/tahiyat.mp3",
+  salam: "/audio/sholat/salam.mp3",
+};
 
 export interface PrayerAudioHandle {
   stop: () => void;
 }
 
-function playAyahSequence(
-  ayahIds: number[],
+function playUrlSequence(
+  urls: string[],
+  fallbackMs: number,
   onComplete: () => void,
 ): PrayerAudioHandle {
   let stopped = false;
   let currentAudio: HTMLAudioElement | null = null;
   let preloadAudio: HTMLAudioElement | null = null;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const finishWithPause = (delayMs: number) => {
+    if (stopped) return;
+    timerId = globalThis.setTimeout(() => {
+      if (!stopped) onComplete();
+    }, delayMs);
+  };
 
   const playAt = (idx: number) => {
     if (stopped) return;
-    if (idx >= ayahIds.length) {
-      onComplete();
+    if (idx >= urls.length) {
+      finishWithPause(TRANSITION_PAUSE_MS);
       return;
     }
 
-    const url = `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayahIds[idx]}.mp3`;
-    const audio = new Audio(url);
+    const audio = new Audio(urls[idx]);
     currentAudio = audio;
 
-    if (idx + 1 < ayahIds.length) {
-      const nextUrl = `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayahIds[idx + 1]}.mp3`;
-      preloadAudio = new Audio(nextUrl);
+    if (idx + 1 < urls.length) {
+      preloadAudio = new Audio(urls[idx + 1]);
       preloadAudio.preload = "auto";
     }
 
@@ -36,10 +56,10 @@ function playAyahSequence(
       if (!stopped) playAt(idx + 1);
     };
     audio.onerror = () => {
-      if (!stopped) onComplete();
+      if (!stopped) finishWithPause(Math.min(fallbackMs, 2000));
     };
     audio.play().catch(() => {
-      if (!stopped) onComplete();
+      if (!stopped) finishWithPause(Math.min(fallbackMs, 2000));
     });
   };
 
@@ -48,6 +68,7 @@ function playAyahSequence(
   return {
     stop: () => {
       stopped = true;
+      if (timerId !== null) globalThis.clearTimeout(timerId);
       if (currentAudio) {
         currentAudio.pause();
         currentAudio.onended = null;
@@ -59,77 +80,14 @@ function playAyahSequence(
   };
 }
 
-function speakArabicText(
-  arabicText: string,
-  fallbackMs: number,
-  onComplete: () => void,
-): PrayerAudioHandle {
-  let stopped = false;
-  let timerId: ReturnType<typeof setTimeout> | null = null;
-
-  const finish = () => {
-    if (stopped) return;
-    stopped = true;
-    if (timerId !== null) globalThis.clearTimeout(timerId);
-    onComplete();
-  };
-
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    timerId = globalThis.setTimeout(finish, fallbackMs);
-    return {
-      stop: () => {
-        stopped = true;
-        if (timerId !== null) globalThis.clearTimeout(timerId);
-      },
-    };
-  }
-
-  try {
-    window.speechSynthesis.cancel();
-    const cleaned = arabicText.replace(/۝/g, "، ").trim();
-    const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = "ar-SA";
-    utterance.rate = 0.85;
-    utterance.pitch = 0.95;
-
-    const voices = window.speechSynthesis.getVoices();
-    const arabicVoice = voices.find((v) => v.lang.toLowerCase().startsWith("ar"));
-    if (arabicVoice) {
-      utterance.voice = arabicVoice;
-    }
-
-    utterance.onend = () => {
-      timerId = globalThis.setTimeout(finish, 450);
-    };
-    utterance.onerror = () => {
-      timerId = globalThis.setTimeout(finish, Math.min(fallbackMs, 2500));
-    };
-
-    // Safety ceiling in case speechSynthesis hangs silently on some OS configs
-    timerId = globalThis.setTimeout(finish, Math.max(fallbackMs + 4000, 12000));
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    timerId = globalThis.setTimeout(finish, fallbackMs);
-  }
-
-  return {
-    stop: () => {
-      stopped = true;
-      if (timerId !== null) globalThis.clearTimeout(timerId);
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    },
-  };
-}
-
 /**
  * Plays real Al-Afasy Murottal MP3s for Qur'anic stages (Al-Fatihah & Al-Ikhlas)
- * and Arabic recitation speech for Takbir/Dzikir/Tahiyat/Salam stages.
+ * and bundled Arabic Neural MP3 recitations for Takbir, Iftitah, Rukuk, I'tidal,
+ * Sujud, Iftirasy, Tahiyat, and Salam, with a natural transition pause between stages.
  */
 export function playPrayerStageAudio(
   stageId: PrayerStageId,
-  arabicText: string,
+  _arabicText: string,
   fallbackDurationSec: number,
   onComplete: () => void,
 ): PrayerAudioHandle {
@@ -137,19 +95,39 @@ export function playPrayerStageAudio(
 
   // Niat is silent in the heart, wait calmly before Takbiratul Ihram
   if (stageId === "niat-berdiri") {
-    const timerId = window.setTimeout(onComplete, Math.min(fallbackMs, 2500));
+    const timerId = globalThis.setTimeout(onComplete, Math.min(fallbackMs, 1800));
     return {
-      stop: () => window.clearTimeout(timerId),
+      stop: () => globalThis.clearTimeout(timerId),
     };
   }
 
   if (stageId === "bersedekap-alfatihah") {
-    return playAyahSequence(AL_FATIHAH_AYAH_IDS, onComplete);
+    return playUrlSequence(
+      AL_FATIHAH_AYAH_IDS.map(
+        (id) => `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${id}.mp3`,
+      ),
+      fallbackMs,
+      onComplete,
+    );
   }
 
   if (stageId === "surah-pendek") {
-    return playAyahSequence(AL_IKHLAS_AYAH_IDS, onComplete);
+    return playUrlSequence(
+      AL_IKHLAS_AYAH_IDS.map(
+        (id) => `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${id}.mp3`,
+      ),
+      fallbackMs,
+      onComplete,
+    );
   }
 
-  return speakArabicText(arabicText, fallbackMs, onComplete);
+  const localUrl = LOCAL_STAGE_AUDIO[stageId];
+  if (localUrl) {
+    return playUrlSequence([localUrl], fallbackMs, onComplete);
+  }
+
+  const timerId = globalThis.setTimeout(onComplete, fallbackMs);
+  return {
+    stop: () => globalThis.clearTimeout(timerId),
+  };
 }
