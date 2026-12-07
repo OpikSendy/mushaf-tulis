@@ -23,7 +23,9 @@ export type Vec3Tuple = [number, number, number]; // [rx, ry, rz] in radians
 export type PrayerStageId =
   | "niat-berdiri"
   | "takbiratul-ihram"
+  | "doa-iftitah"
   | "bersedekap-alfatihah"
+  | "surah-pendek"
   | "rukuk"
   | "itidal"
   | "sujud-1"
@@ -60,7 +62,7 @@ export interface PrayerFiqhNotes {
 }
 
 export interface PrayerStage {
-  stepNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  stepNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   id: PrayerStageId;
   name: string;
   shortLabel: string;

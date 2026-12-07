@@ -2,6 +2,49 @@ import { RIG_DIMENSIONS, type PrayerStage } from "@/types/prayer";
 
 const STANDING_Y = RIG_DIMENSIONS.standingPelvisY; // 0.875 m
 
+const BERSEDEKAP_POSES: Record<"male" | "female", import("@/types/prayer").PrayerJointPose> = {
+  male: {
+    pelvisPosY: STANDING_Y,
+    pelvisPosZ: 0,
+    pelvis: [0, 0, 0],
+    torso: [0.02, 0, 0],
+    neckHead: [0.22, 0, 0],
+    leftShoulder: [-0.06, -0.42, 0.08],
+    leftElbow: [-1.44, -0.78, 0],
+    leftWrist: [0, 0, 0],
+    rightShoulder: [-0.08, 0.42, -0.08],
+    rightElbow: [-1.48, 0.78, 0],
+    rightWrist: [0, 0, 0],
+    rightIndexFinger: 0,
+    leftHip: [0, 0, 0.02],
+    leftKnee: [0, 0, -0.02],
+    leftAnkle: [0, 0, 0],
+    rightHip: [0, 0, -0.02],
+    rightKnee: [0, 0, 0.02],
+    rightAnkle: [0, 0, 0],
+  },
+  female: {
+    pelvisPosY: STANDING_Y,
+    pelvisPosZ: 0,
+    pelvis: [0, 0, 0],
+    torso: [0.02, 0, 0],
+    neckHead: [0.22, 0, 0],
+    leftShoulder: [-0.06, -0.46, 0.04],
+    leftElbow: [-1.46, -0.82, 0],
+    leftWrist: [0, 0, 0],
+    rightShoulder: [-0.08, 0.46, -0.04],
+    rightElbow: [-1.5, 0.82, 0],
+    rightWrist: [0, 0, 0],
+    rightIndexFinger: 0,
+    leftHip: [0, 0, -0.015],
+    leftKnee: [0, 0, 0.015],
+    leftAnkle: [0, 0, 0],
+    rightHip: [0, 0, 0.015],
+    rightKnee: [0, 0, -0.015],
+    rightAnkle: [0, 0, 0],
+  },
+};
+
 export const PRAYER_STAGES: PrayerStage[] = [
   {
     stepNumber: 1,
@@ -128,6 +171,28 @@ export const PRAYER_STAGES: PrayerStage[] = [
   },
   {
     stepNumber: 3,
+    id: "doa-iftitah",
+    name: "Doa Iftitah (Bersedekap)",
+    shortLabel: "Iftitah",
+    durationSec: 5.0,
+    arabicText:
+      "اللَّهُ أَكْبَرُ كَبِيرًا وَالْحَمْدُ لِلَّهِ كَثِيرًا وَسُبْحَانَ اللَّهِ بُكْرَةً وَأَصِيلًا",
+    latinText:
+      "Allahu akbaru kabira, wal-hamdu lillahi katsira, wa subhanallahi bukrataw-wa ashila.",
+    indonesianTranslation:
+      "Allah Maha Besar dengan segala kebesaran-Nya, segala puji yang banyak bagi Allah, dan Maha Suci Allah pada waktu pagi dan petang.",
+    postureSummary:
+      "Kedua tangan bersedekap menempel di perut bagian atas (antara dada dan pusar); tangan kanan menggenggam pergelangan tangan kiri sambil membaca doa iftitah.",
+    fiqhDifferences: {
+      male: "Tangan kanan diletakkan di atas pergelangan tangan kiri di atas pusar dan bawah dada, dengan siku dibuka wajar dari rusuk.",
+      female: "Kedua lengan atas dirapatkan lembut ke sisi badan dengan kedua telapak tangan bersedekap di depan dada bawah.",
+      commonNote:
+        "Doa iftitah dibaca secara sirr (pelan) pada rakaat pertama setelah takbiratul ihram sebelum membaca Surah Al-Fatihah.",
+    },
+    poses: BERSEDEKAP_POSES,
+  },
+  {
+    stepNumber: 4,
     id: "bersedekap-alfatihah",
     name: "Bersedekap & Membaca Al-Fatihah",
     shortLabel: "Al-Fatihah",
@@ -139,58 +204,39 @@ export const PRAYER_STAGES: PrayerStage[] = [
     indonesianTranslation:
       "Dengan nama Allah Yang Maha Pengasih lagi Maha Penyayang. Segala puji bagi Allah, Tuhan seluruh alam. Yang Maha Pengasih lagi Maha Penyayang. Pemilik hari pembalasan. Hanya kepada Engkau kami menyembah dan hanya kepada Engkau kami memohon pertolongan. Tunjukilah kami jalan yang lurus, yaitu jalan orang-orang yang telah Engkau beri nikmat, bukan jalan mereka yang dimurkai dan bukan pula jalan mereka yang sesat.",
     postureSummary:
-      "Kedua tangan bersedekap di antara dada dan pusar; telapak tangan kanan menggenggam pergelangan tangan kiri sambil membaca Surah Al-Fatihah dengan tartil.",
+      "Tetap dalam posisi bersedekap rapi di antara dada dan pusar sambil membaca Surah Al-Fatihah dengan tartil, lalu mengucapkan Aamiin.",
     fiqhDifferences: {
-      male: "Tangan kanan diletakkan di atas pergelangan tangan kiri di atas pusar dan bawah dada, dengan siku dibuka wajar dari rusuk.",
-      female: "Kedua lengan atas didekatkan ke sisi tubuh sehingga bersedekap lebih merapat dan terjaga rapi di depan dada bawah.",
+      male: "Tangan kanan tetap menggenggam pergelangan tangan kiri menempel di atas pusar/perut atas dengan pandangan mengarah ke tempat sujud.",
+      female: "Kedua lengan tetap merapat ke sisi tubuh menjaga posisi bersedekap di depan dada bawah dengan tenang.",
       commonNote:
         "Membaca Surah Al-Fatihah lengkap tujuh ayat beserta Basmalah (dalam mazhab Syafi'i) adalah rukun wajib pada setiap rakaat.",
     },
-    poses: {
-      male: {
-        pelvisPosY: STANDING_Y,
-        pelvisPosZ: 0,
-        pelvis: [0, 0, 0],
-        torso: [0.02, 0, 0],
-        neckHead: [0.24, 0, 0],
-        leftShoulder: [-0.32, 0.22, 0.2],
-        leftElbow: [-1.45, 0, -0.82],
-        leftWrist: [0, 0, 0],
-        rightShoulder: [-0.36, -0.24, -0.2],
-        rightElbow: [-1.52, 0, 0.85],
-        rightWrist: [0, 0, 0],
-        rightIndexFinger: 0,
-        leftHip: [0, 0, 0.02],
-        leftKnee: [0, 0, -0.02],
-        leftAnkle: [0, 0, 0],
-        rightHip: [0, 0, -0.02],
-        rightKnee: [0, 0, 0.02],
-        rightAnkle: [0, 0, 0],
-      },
-      female: {
-        pelvisPosY: STANDING_Y,
-        pelvisPosZ: 0,
-        pelvis: [0, 0, 0],
-        torso: [0.02, 0, 0],
-        neckHead: [0.24, 0, 0],
-        leftShoulder: [-0.36, 0.18, 0.08],
-        leftElbow: [-1.48, 0, -0.78],
-        leftWrist: [0, 0, 0],
-        rightShoulder: [-0.4, -0.2, -0.08],
-        rightElbow: [-1.54, 0, 0.8],
-        rightWrist: [0, 0, 0],
-        rightIndexFinger: 0,
-        leftHip: [0, 0, -0.015],
-        leftKnee: [0, 0, 0.015],
-        leftAnkle: [0, 0, 0],
-        rightHip: [0, 0, 0.015],
-        rightKnee: [0, 0, -0.015],
-        rightAnkle: [0, 0, 0],
-      },
-    },
+    poses: BERSEDEKAP_POSES,
   },
   {
-    stepNumber: 4,
+    stepNumber: 5,
+    id: "surah-pendek",
+    name: "Membaca Surah Pendek (Al-Ikhlas)",
+    shortLabel: "Surah Pendek",
+    durationSec: 4.5,
+    arabicText:
+      "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ ۝",
+    latinText:
+      "Qul huwallahu ahad. Allahush-shamad. Lam yalid wa lam yulad. Wa lam yakul-lahu kufuwan ahad.",
+    indonesianTranslation:
+      "Katakanlah (Muhammad), Dialah Allah, Yang Maha Esa. Allah tempat meminta segala sesuatu. Allah tidak beranak dan tidak pula diperanakkan. Dan tidak ada sesuatu yang setara dengan Dia.",
+    postureSummary:
+      "Masih dalam posisi bersedekap dengan tenang, membaca salah satu surah pendek atau ayat Al-Qur'an setelah Al-Fatihah pada rakaat pertama dan kedua.",
+    fiqhDifferences: {
+      male: "Tetap menjaga posisi sedekap yang tenang dan lurus sebelum berpindah ke gerakan rukuk.",
+      female: "Tetap menjaga posisi sedekap merapat dan berdiri tegak dengan tenang hingga selesai bacaan surah.",
+      commonNote:
+        "Membaca surah atau ayat Al-Qur'an setelah Al-Fatihah disunnahkan pada rakaat pertama dan kedua sholat fardhu.",
+    },
+    poses: BERSEDEKAP_POSES,
+  },
+  {
+    stepNumber: 6,
     id: "rukuk",
     name: "Rukuk",
     shortLabel: "Rukuk",
@@ -251,7 +297,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 5,
+    stepNumber: 7,
     id: "itidal",
     name: "I'tidal",
     shortLabel: "I'tidal",
@@ -312,7 +358,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 6,
+    stepNumber: 8,
     id: "sujud-1",
     name: "Sujud Pertama",
     shortLabel: "Sujud 1",
@@ -373,7 +419,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 7,
+    stepNumber: 9,
     id: "duduk-iftirasy",
     name: "Duduk di Antara Dua Sujud (Iftirasy)",
     shortLabel: "Iftirasy",
@@ -436,7 +482,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 8,
+    stepNumber: 10,
     id: "sujud-2",
     name: "Sujud Kedua",
     shortLabel: "Sujud 2",
@@ -497,7 +543,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 9,
+    stepNumber: 11,
     id: "duduk-tawarruk",
     name: "Duduk Tahiyat Akhir (Tawarruk)",
     shortLabel: "Tahiyat",
@@ -560,7 +606,7 @@ export const PRAYER_STAGES: PrayerStage[] = [
     },
   },
   {
-    stepNumber: 10,
+    stepNumber: 12,
     id: "salam",
     name: "Salam Kanan & Kiri",
     shortLabel: "Salam",

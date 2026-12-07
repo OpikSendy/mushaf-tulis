@@ -570,41 +570,15 @@ export function PrayerHumanoidRig3D({
             </group>
           )}
 
-          {/* Neck & Head */}
+          {/* Detached Head (Gap above torso/neck — non-living mannequin per adab syariat) */}
           <group
             ref={neckHeadRef}
-            position={[0, RIG_DIMENSIONS.torsoHeight, 0]}
+            position={[0, RIG_DIMENSIONS.torsoHeight + 0.032, 0]}
           >
-            {/* Neck */}
-            <mesh
-              geometry={geos.neck}
-              position={[0, RIG_DIMENSIONS.neckHeight, 0]}
-              castShadow
-            >
-              <meshStandardMaterial
-                color={isMale ? PALETTE.skin : PALETTE.mukenah}
-                roughness={0.74}
-              />
-            </mesh>
-
-            {/* Head Cranium centered at y = RIG_DIMENSIONS.neckHeight */}
+            {/* Head Cranium centered at y = RIG_DIMENSIONS.neckHeight (clean detached gap) */}
             <group position={[0, RIG_DIMENSIONS.neckHeight, 0]}>
               <mesh geometry={geos.head} castShadow receiveShadow>
                 <meshStandardMaterial color={PALETTE.skin} roughness={0.7} />
-              </mesh>
-
-              {/* Sculpted Brow & Nose Bridge (+Z face) for clear Salam head turn readability */}
-              <mesh position={[0, -0.004, 0.098]} castShadow>
-                <capsuleGeometry args={[0.011, 0.022, 6, 10]} />
-                <meshStandardMaterial color={PALETTE.skin} roughness={0.72} />
-              </mesh>
-              <mesh position={[-0.03, 0.024, 0.088]}>
-                <boxGeometry args={[0.028, 0.007, 0.012]} />
-                <meshStandardMaterial color={PALETTE.brow} roughness={0.85} />
-              </mesh>
-              <mesh position={[0.03, 0.024, 0.088]}>
-                <boxGeometry args={[0.028, 0.007, 0.012]} />
-                <meshStandardMaterial color={PALETTE.brow} roughness={0.85} />
               </mesh>
 
               {isMale ? (
@@ -622,9 +596,18 @@ export function PrayerHumanoidRig3D({
                   />
                 </mesh>
               ) : (
-                /* Sculpted Telekung Mukenah Hood & Chin Seal */
+                /* Full 360-degree Mukenah Hood, Crown Cap & Chin Seal (only front face visible) */
                 <group>
                   <mesh geometry={geos.mukenahHood} castShadow receiveShadow>
+                    <meshStandardMaterial
+                      color={PALETTE.mukenah}
+                      roughness={0.82}
+                      side={THREE.DoubleSide}
+                    />
+                  </mesh>
+                  {/* Full Crown Forehead Band covering top of head 360° */}
+                  <mesh position={[0, 0.072, 0]} rotation={[-0.12, 0, 0]} castShadow>
+                    <sphereGeometry args={[RIG_DIMENSIONS.headRadius * 1.12, 24, 16, 0, Math.PI * 2, 0, 1.12]} />
                     <meshStandardMaterial
                       color={PALETTE.mukenah}
                       roughness={0.82}

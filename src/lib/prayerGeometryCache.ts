@@ -553,25 +553,23 @@ export function getPeciGeometry(headRadius: number): THREE.BufferGeometry {
 }
 
 export function getMukenahHoodGeometry(headRadius: number): THREE.BufferGeometry {
-  const key = `mukenah_hood_${headRadius.toFixed(4)}`;
+  const key = `mukenah_hood_v2_${headRadius.toFixed(4)}`;
   return getOrCreateGeometry(key, () => {
-    // Draped telekung hood covering back/sides/crown while keeping front face (+Z) clear
+    // Full 360-degree telekung hood covering crown, ears, back & neck,
+    // leaving only a tight oval facial window in front (+Z).
     const pts = [
-      new THREE.Vector2(headRadius * 1.48, -0.145),
-      new THREE.Vector2(headRadius * 1.32, -0.1),
-      new THREE.Vector2(headRadius * 1.15, -0.055),
-      new THREE.Vector2(headRadius * 1.07, 0.015),
-      new THREE.Vector2(headRadius * 1.05, 0.075),
-      new THREE.Vector2(headRadius * 0.84, 0.118),
-      new THREE.Vector2(headRadius * 0.42, 0.132),
-      new THREE.Vector2(0.001, 0.135),
+      new THREE.Vector2(headRadius * 1.44, -0.115),
+      new THREE.Vector2(headRadius * 1.24, -0.08),
+      new THREE.Vector2(headRadius * 1.14, -0.035),
+      new THREE.Vector2(headRadius * 1.12, 0.025),
+      new THREE.Vector2(headRadius * 1.1, 0.075),
+      new THREE.Vector2(headRadius * 0.92, 0.115),
+      new THREE.Vector2(headRadius * 0.48, 0.134),
+      new THREE.Vector2(0.001, 0.138),
     ];
-    // Open front facial window (-0.42..+0.42 rad around +Z, where Lathe theta=0 is +X/+Z depending on start)
-    // In Three.js LatheGeometry, angle=0 is +X (or +Z: x = r*sin(phi), z = r*cos(phi)).
-    // When phi = 0 -> (0, y, +r) = +Z (front face)!
-    // So starting at phiStart = 0.56 rad and phiLength = 2*PI - 1.12 leaves the front face cleanly open!
-    const geo = new THREE.LatheGeometry(pts, 26, 0.56, Math.PI * 2 - 1.12);
-    geo.scale(0.95, 1.02, 1.02);
+    // Tight facial opening (-0.34..+0.34 rad around +Z) so sides/temples stay covered
+    const geo = new THREE.LatheGeometry(pts, 28, 0.34, Math.PI * 2 - 0.68);
+    geo.scale(1.04, 1.05, 1.05);
     geo.computeVertexNormals();
     return geo;
   });
@@ -580,16 +578,16 @@ export function getMukenahHoodGeometry(headRadius: number): THREE.BufferGeometry
 export function getMukenahChinWrapGeometry(
   headRadius: number
 ): THREE.BufferGeometry {
-  const key = `mukenah_chin_${headRadius.toFixed(4)}`;
+  const key = `mukenah_chin_v2_${headRadius.toFixed(4)}`;
   return getOrCreateGeometry(key, () => {
-    // Chin & neck seal at bottom of mukenah face opening
+    // Full upper crown forehead seal + chin seal closing the mukenah oval cleanly
     const pts = [
-      new THREE.Vector2(headRadius * 1.35, -0.14),
-      new THREE.Vector2(headRadius * 1.1, -0.095),
-      new THREE.Vector2(headRadius * 0.96, -0.055),
+      new THREE.Vector2(headRadius * 1.26, -0.115),
+      new THREE.Vector2(headRadius * 1.14, -0.072),
+      new THREE.Vector2(headRadius * 1.06, -0.038),
     ];
-    const geo = new THREE.LatheGeometry(pts, 14, -0.64, 1.28);
-    geo.scale(0.95, 1.0, 1.0);
+    const geo = new THREE.LatheGeometry(pts, 16, -0.44, 0.88);
+    geo.scale(1.04, 1.02, 1.04);
     geo.computeVertexNormals();
     return geo;
   });

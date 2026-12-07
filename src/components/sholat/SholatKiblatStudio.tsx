@@ -375,11 +375,11 @@ export function SholatKiblatStudio({
               </div>
             </div>
 
-            {/* Clickable 1..10 Stage Pills */}
+            {/* Clickable 1..12 Stage Pills */}
             <div
               role="group"
               aria-label="Pilih Tahapan Sholat"
-              className="grid grid-cols-5 gap-1.5 sm:grid-cols-10"
+              className="grid grid-cols-4 gap-1.5 sm:grid-cols-6"
             >
               {PRAYER_STAGES.map((stage, idx) => {
                 const isSelected = idx === stageIndex;

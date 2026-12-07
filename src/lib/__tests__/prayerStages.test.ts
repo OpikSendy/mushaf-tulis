@@ -5,7 +5,9 @@ import { RIG_DIMENSIONS, type PrayerJointPose, type Vec3Tuple } from "@/types/pr
 const EXPECTED_STAGE_IDS = [
   "niat-berdiri",
   "takbiratul-ihram",
+  "doa-iftitah",
   "bersedekap-alfatihah",
+  "surah-pendek",
   "rukuk",
   "itidal",
   "sujud-1",
@@ -51,12 +53,12 @@ function expectUntruncatedText(text: string) {
   expect(text.includes("…")).toBe(false);
 }
 
-describe("Canonical 10 prayer stages", () => {
-  test("contains exactly 10 ordered stages with stepNumber 1..10 and canonical unique IDs", () => {
-    expect(PRAYER_STAGES).toHaveLength(10);
+describe("Canonical 12 prayer stages", () => {
+  test("contains exactly 12 ordered stages with stepNumber 1..12 and canonical unique IDs", () => {
+    expect(PRAYER_STAGES).toHaveLength(12);
 
     const ids = PRAYER_STAGES.map((stage) => stage.id);
-    expect(new Set(ids).size).toBe(10);
+    expect(new Set(ids).size).toBe(12);
 
     PRAYER_STAGES.forEach((stage, index) => {
       expect(stage.stepNumber).toBe((index + 1) as typeof stage.stepNumber);

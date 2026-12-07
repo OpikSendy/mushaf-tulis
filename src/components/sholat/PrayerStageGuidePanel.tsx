@@ -13,7 +13,7 @@ export interface PrayerStageGuidePanelProps {
 export function PrayerStageGuidePanel({
   stage,
   gender,
-  totalStages = 10,
+  totalStages = 12,
 }: PrayerStageGuidePanelProps) {
   const isMaleActive = gender === "male";
   const isFemaleActive = gender === "female";
