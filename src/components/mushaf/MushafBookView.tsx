@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   ChevronLeft,
@@ -38,6 +38,15 @@ function stripLeadingBasmalah(ayah: MushafPageAyah): string {
     }
   }
   return ayah.text;
+}
+
+function getAdaptivePageTextClass(data: MushafPageData | null): string {
+  if (!data) return "text-[20px] leading-[2.0]";
+  const totalChars = data.ayahs.reduce((sum, a) => sum + a.text.length, 0);
+  if (totalChars <= 420) return "text-[22px] sm:text-[26px] leading-[2.15]";
+  if (totalChars <= 760) return "text-[18px] sm:text-[21px] leading-[1.9]";
+  if (totalChars <= 1050) return "text-[16px] sm:text-[18px] leading-[1.74]";
+  return "text-[14px] sm:text-[16px] leading-[1.64]";
 }
 
 async function fetchMushafPage(pageNo: number): Promise<MushafPageData> {
@@ -83,17 +92,21 @@ export function MushafBookView({
   activeAudioKey,
   onToggleAudio,
 }: MushafBookViewProps) {
-  const [pageNo, setPageNo] = useState<number>(1);
+  // Always keep rightPageNo odd (1, 3, 5, ..., 603) so 2-page spread is [even left, odd right]
+  const [rightPageNo, setRightPageNo] = useState<number>(1);
   const [ribbonPage, setRibbonPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>("1");
 
-  const [pageData, setPageData] = useState<MushafPageData | null>(null);
+  const [rightData, setRightData] = useState<MushafPageData | null>(null);
+  const [leftData, setLeftData] = useState<MushafPageData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
 
   const [selectedAyah, setSelectedAyah] = useState<MushafPageAyah | null>(null);
   const cacheRef = useRef<Map<number, MushafPageData>>(new Map());
+
+  const leftPageNo = rightPageNo + 1;
 
   // Load saved ribbon page on mount
   useEffect(() => {
@@ -102,9 +115,10 @@ export function MushafBookView({
       if (saved) {
         const parsed = Number(saved);
         if (parsed >= 1 && parsed <= 604) {
+          const oddStart = parsed % 2 === 0 ? parsed - 1 : parsed;
           setRibbonPage(parsed);
-          setPageNo(parsed);
-          setPageInput(String(parsed));
+          setRightPageNo(oddStart);
+          setPageInput(String(oddStart));
         }
       }
     } catch {
@@ -112,23 +126,30 @@ export function MushafBookView({
     }
   }, []);
 
-  // Load current page + prefetch adjacent pages
+  // Load current 2-page spread + prefetch next spread
   useEffect(() => {
     let cancelled = false;
-    async function loadPage() {
-      const cached = cacheRef.current.get(pageNo);
-      if (cached) {
-        setPageData(cached);
+    async function loadSpread() {
+      const cachedR = cacheRef.current.get(rightPageNo);
+      const cachedL = cacheRef.current.get(leftPageNo);
+      if (cachedR && cachedL) {
+        setRightData(cachedR);
+        setLeftData(cachedL);
         setLoading(false);
         setError(null);
       } else {
         setLoading(true);
         setError(null);
         try {
-          const data = await fetchMushafPage(pageNo);
+          const [r, l] = await Promise.all([
+            cachedR ? Promise.resolve(cachedR) : fetchMushafPage(rightPageNo),
+            cachedL ? Promise.resolve(cachedL) : fetchMushafPage(leftPageNo),
+          ]);
           if (!cancelled) {
-            cacheRef.current.set(pageNo, data);
-            setPageData(data);
+            cacheRef.current.set(rightPageNo, r);
+            cacheRef.current.set(leftPageNo, l);
+            setRightData(r);
+            setLeftData(l);
           }
         } catch (err) {
           if (!cancelled) {
@@ -139,39 +160,48 @@ export function MushafBookView({
         }
       }
 
-      if (pageNo + 1 <= 604 && !cacheRef.current.has(pageNo + 1)) {
-        fetchMushafPage(pageNo + 1)
-          .then((d) => cacheRef.current.set(pageNo + 1, d))
-          .catch(() => {});
+      if (rightPageNo + 2 <= 603) {
+        const nextR = rightPageNo + 2;
+        const nextL = rightPageNo + 3;
+        if (!cacheRef.current.has(nextR)) {
+          fetchMushafPage(nextR)
+            .then((d) => cacheRef.current.set(nextR, d))
+            .catch(() => {});
+        }
+        if (!cacheRef.current.has(nextL)) {
+          fetchMushafPage(nextL)
+            .then((d) => cacheRef.current.set(nextL, d))
+            .catch(() => {});
+        }
       }
     }
 
-    loadPage();
+    loadSpread();
     return () => {
       cancelled = true;
     };
-  }, [pageNo]);
+  }, [rightPageNo, leftPageNo]);
 
-  const goToPage = useCallback((target: number, dir?: "next" | "prev") => {
-    const clamped = Math.max(1, Math.min(604, target));
+  const goToPage = useCallback((targetPage: number, dir?: "next" | "prev") => {
+    const clamped = Math.max(1, Math.min(604, targetPage));
+    const oddStart = clamped % 2 === 0 ? clamped - 1 : clamped;
     if (dir) {
       setFlipDirection(dir);
       setTimeout(() => setFlipDirection(null), 220);
     }
-    setPageNo(clamped);
+    setRightPageNo(oddStart);
     setPageInput(String(clamped));
     setSelectedAyah(null);
   }, []);
 
-  const goNextPage = useCallback(() => {
-    if (pageNo < 604) goToPage(pageNo + 1, "next");
-  }, [pageNo, goToPage]);
+  const goNextSpread = useCallback(() => {
+    if (rightPageNo < 603) goToPage(rightPageNo + 2, "next");
+  }, [rightPageNo, goToPage]);
 
-  const goPrevPage = useCallback(() => {
-    if (pageNo > 1) goToPage(pageNo - 1, "prev");
-  }, [pageNo, goToPage]);
+  const goPrevSpread = useCallback(() => {
+    if (rightPageNo > 1) goToPage(rightPageNo - 2, "prev");
+  }, [rightPageNo, goToPage]);
 
-  // Keyboard arrow navigation (Left arrow = next page in RTL Mushaf, Right arrow = prev page)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -180,13 +210,13 @@ export function MushafBookView({
       ) {
         return;
       }
-      if (e.key === "ArrowLeft") goNextPage();
-      if (e.key === "ArrowRight") goPrevPage();
+      if (e.key === "ArrowLeft") goNextSpread();
+      if (e.key === "ArrowRight") goPrevSpread();
       if (e.key === "Escape") setSelectedAyah(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goNextPage, goPrevPage]);
+  }, [goNextSpread, goPrevSpread]);
 
   const toggleRibbon = (targetPage: number) => {
     setRibbonPage(targetPage);
@@ -197,40 +227,139 @@ export function MushafBookView({
     }
   };
 
-  // Adaptive typography so every page fits cleanly in 1 viewport without vertical scrolling
-  const textScale = useMemo(() => {
-    if (!pageData) {
-      return { textClass: "text-2xl leading-[2.15]", surahBanner: false };
-    }
-    const totalChars = pageData.ayahs.reduce((sum, a) => sum + a.text.length, 0);
-    const hasSurahHeader = pageData.ayahs.some((a) => a.numberInSurah === 1);
-    if (totalChars <= 420) {
-      return { textClass: "text-[26px] sm:text-[30px] leading-[2.2]", surahBanner: hasSurahHeader };
-    }
-    if (totalChars <= 760) {
-      return { textClass: "text-[21px] sm:text-[24px] leading-[1.95]", surahBanner: hasSurahHeader };
-    }
-    if (totalChars <= 1050) {
-      return { textClass: "text-[18px] sm:text-[20px] leading-[1.78]", surahBanner: hasSurahHeader };
-    }
-    return { textClass: "text-[16px] sm:text-[18px] leading-[1.68]", surahBanner: hasSurahHeader };
-  }, [pageData]);
-
-  const hasRibbon = ribbonPage === pageNo;
   const selectedAudioKey = selectedAyah ? `mushaf-ayah-${selectedAyah.number}` : null;
   const isSelectedPlaying = Boolean(selectedAudioKey && activeAudioKey === selectedAudioKey);
 
+  const renderMushafPage = (data: MushafPageData | null, side: "left" | "right") => {
+    const pageNo = side === "right" ? rightPageNo : leftPageNo;
+    const hasRibbon = ribbonPage === pageNo;
+    const textScaleClass = getAdaptivePageTextClass(data);
+
+    return (
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#FBF6EA] p-3 sm:p-4 ${
+          side === "right"
+            ? "lg:rounded-r-xl lg:border-l lg:border-[#DFD4BC]"
+            : "lg:rounded-l-xl"
+        }`}
+      >
+        {/* Spine Gutter Shadow */}
+        <div
+          className={`pointer-events-none absolute inset-y-0 w-7 ${
+            side === "right"
+              ? "left-0 bg-gradient-to-r from-[#2D2118]/12 to-transparent"
+              : "right-0 bg-gradient-to-l from-[#2D2118]/12 to-transparent"
+          }`}
+        />
+
+        {/* Physical Emerald Ribbon Bookmark */}
+        {hasRibbon && (
+          <div
+            title="Pita Pembatas Ngaji"
+            className={`absolute top-0 z-20 flex flex-col items-center ${
+              side === "right" ? "right-7" : "left-7"
+            }`}
+          >
+            <div className="h-8 w-3.5 border-x border-[#C5AA7A]/60 bg-[#14532D] shadow-md" />
+            <div className="h-0 w-0 border-x-[7px] border-t-[6px] border-x-transparent border-t-[#14532D]" />
+          </div>
+        )}
+
+        {/* Double Ornamental Mushaf Frame */}
+        <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[#C5AA7A] p-1">
+          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[#DFC99B] px-3.5 py-2 sm:px-5 sm:py-2.5">
+            {/* Page Header: Juz, Surah Name, Ribbon Toggle */}
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E5D7B8] pb-1.5 text-xs text-[#6B5434]">
+              <span className="font-mono text-[11px] font-semibold">
+                Juz {data?.juz ?? "—"}
+              </span>
+              <span className="font-arabic text-base font-bold text-[#14532D]">
+                {data?.surahNames.join(" · ") ?? "..."}
+              </span>
+              <button
+                type="button"
+                onClick={() => toggleRibbon(pageNo)}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                  hasRibbon
+                    ? "bg-[#14532D] text-white"
+                    : "text-[#8A714C] hover:bg-[#EFE6D2]"
+                }`}
+              >
+                <Bookmark className="h-3 w-3" />
+                <span className="hidden sm:inline">{hasRibbon ? "Pita" : "Tandai"}</span>
+              </button>
+            </div>
+
+            {/* Justified Arabic Mushaf Flow (Zero Scroll) */}
+            <div className="flex flex-1 min-h-0 items-center justify-center overflow-hidden py-1.5">
+              {loading && !data ? (
+                <Loader2 className="h-5 w-5 animate-spin text-[#14532D]" />
+              ) : (
+                <div dir="rtl" className={`w-full text-justify ${textScaleClass}`}>
+                  {data?.ayahs.map((ayah) => {
+                    const isStartOfSurah = ayah.numberInSurah === 1;
+                    const showBasmalah =
+                      isStartOfSurah && ayah.surah.number !== 1 && ayah.surah.number !== 9;
+                    const isSelected = selectedAyah?.number === ayah.number;
+                    const displayText = stripLeadingBasmalah(ayah);
+
+                    return (
+                      <React.Fragment key={ayah.number}>
+                        {isStartOfSurah && (
+                          <div className="my-1.5 rounded-lg border border-[#C5AA7A] bg-[#F3E9D2]/85 px-3 py-1 text-center">
+                            <p className="font-arabic text-lg font-bold text-[#14532D]">
+                              {ayah.surah.name}
+                            </p>
+                          </div>
+                        )}
+                        {showBasmalah && (
+                          <p className="font-arabic mb-1 text-center text-lg text-[#1C1917]">
+                            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                          </p>
+                        )}
+                        <span
+                          onClick={() => setSelectedAyah(ayah)}
+                          className={`font-arabic cursor-pointer rounded px-0.5 transition-colors ${
+                            isSelected
+                              ? "bg-[#E7D8B1] text-[#14532D]"
+                              : "text-[#1C1917] hover:bg-[#F1E8D3]"
+                          }`}
+                        >
+                          {displayText}{" "}
+                          <span className="mx-0.5 inline-block text-[0.8em] text-[#92400E]">
+                            ﴿{toArabicIndic(ayah.numberInSurah)}﴾
+                          </span>{" "}
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Page Number */}
+            <div className="flex shrink-0 items-center justify-center border-t border-[#E5D7B8] pt-1">
+              <span className="rounded-full border border-[#D4BC8E] bg-[#F4EAD2] px-3 py-0.5 font-arabic text-xs font-bold text-[#6B5434]">
+                {toArabicIndic(pageNo)} · Hal {pageNo}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="mx-auto flex w-full max-w-[1160px] flex-1 min-h-0 flex-col gap-2.5 overflow-hidden p-3 sm:px-5 sm:py-3">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-2.5 overflow-hidden p-3 sm:px-5 sm:py-3">
       {/* Compact Book Navigation Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] px-3.5 py-2 shadow-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] px-4 py-2 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Pilih Juz"
             value={
               JUZ_START_PAGES.slice()
                 .reverse()
-                .find((j) => pageNo >= j.startPage)?.juz ?? 1
+                .find((j) => rightPageNo >= j.startPage)?.juz ?? 1
             }
             onChange={(e) => {
               const found = JUZ_START_PAGES.find((j) => j.juz === Number(e.target.value));
@@ -277,16 +406,16 @@ export function MushafBookView({
             className="inline-flex items-center gap-1 rounded-xl border border-[#14532D]/30 bg-[#E8F0EA] px-2.5 py-1 text-xs font-semibold text-[#14532D] hover:bg-[#DCE8DF]"
           >
             <Bookmark className="h-3.5 w-3.5" />
-            <span>Pita (Hal {ribbonPage})</span>
+            <span>Pita Ngaji (Hal {ribbonPage})</span>
           </button>
         </div>
 
-        {/* Single-Page RTL Turn Controls */}
+        {/* RTL 2-Page Book Turn Controls */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={goNextPage}
-            disabled={pageNo >= 604}
+            onClick={goNextSpread}
+            disabled={rightPageNo >= 603}
             title="Halaman Berikutnya (←)"
             className="inline-flex items-center gap-1 rounded-xl bg-[#14532D] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#166534] disabled:opacity-40"
           >
@@ -295,8 +424,8 @@ export function MushafBookView({
           </button>
           <button
             type="button"
-            onClick={goPrevPage}
-            disabled={pageNo <= 1}
+            onClick={goPrevSpread}
+            disabled={rightPageNo <= 1}
             title="Halaman Sebelumnya (→)"
             className="inline-flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-white px-3 py-1 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#EFECE3] disabled:opacity-40"
           >
@@ -312,9 +441,9 @@ export function MushafBookView({
         </div>
       )}
 
-      {/* Single-Page Leather-Bound Mushaf Frame (Fits 100% Without Scroll) */}
+      {/* Large Full-Screen 2-Page Open Leather-Bound Mushaf Spread (Zero Page Scroll) */}
       <div
-        className={`mx-auto flex w-full max-w-[820px] flex-1 min-h-0 flex-col rounded-[20px] border border-[#4A3728] bg-[#2D2118] p-2 shadow-xl transition-transform duration-200 sm:p-2.5 ${
+        className={`flex flex-1 min-h-0 flex-col rounded-[22px] border border-[#4A3728] bg-[#2D2118] p-2 shadow-xl transition-transform duration-200 sm:p-2.5 ${
           flipDirection === "next"
             ? "-translate-x-1 opacity-90"
             : flipDirection === "prev"
@@ -323,108 +452,17 @@ export function MushafBookView({
         }`}
       >
         <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#B8935A]/45 p-1">
-          <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-[#FBF6EA] p-3 sm:p-4">
-            {/* Subtle Left Spine Shadow */}
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-[#2D2118]/10 to-transparent" />
-
-            {/* Physical Emerald Ribbon Bookmark */}
-            {hasRibbon && (
-              <div
-                title="Pita Pembatas Ngaji"
-                className="absolute top-0 right-7 z-20 flex flex-col items-center"
-              >
-                <div className="h-8 w-4 border-x border-[#C5AA7A]/60 bg-[#14532D] shadow-md" />
-                <div className="h-0 w-0 border-x-8 border-t-[6px] border-x-transparent border-t-[#14532D]" />
-              </div>
-            )}
-
-            {/* Double Ornamental Mushaf Border */}
-            <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[#C5AA7A] p-1">
-              <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[#DFC99B] px-4 py-2.5 sm:px-6 sm:py-3">
-                {/* Page Header */}
-                <div className="flex shrink-0 items-center justify-between border-b border-[#E5D7B8] pb-1.5 text-xs text-[#6B5434]">
-                  <span className="font-mono text-[11px] font-semibold">
-                    Juz {pageData?.juz ?? "—"}
-                  </span>
-                  <span className="font-arabic text-base font-bold text-[#14532D]">
-                    {pageData?.surahNames.join(" · ") ?? "..."}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => toggleRibbon(pageNo)}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                      hasRibbon
-                        ? "bg-[#14532D] text-white"
-                        : "text-[#8A714C] hover:bg-[#EFE6D2]"
-                    }`}
-                  >
-                    <Bookmark className="h-3 w-3" />
-                    <span>{hasRibbon ? "Pita Terpasang" : "Pasang Pita"}</span>
-                  </button>
-                </div>
-
-                {/* Single-Page Arabic Mushaf Body (Zero Scroll) */}
-                <div className="flex flex-1 min-h-0 items-center justify-center overflow-hidden py-2">
-                  {loading && !pageData ? (
-                    <Loader2 className="h-6 w-6 animate-spin text-[#14532D]" />
-                  ) : (
-                    <div dir="rtl" className={`w-full text-justify ${textScale.textClass}`}>
-                      {pageData?.ayahs.map((ayah) => {
-                        const isStartOfSurah = ayah.numberInSurah === 1;
-                        const showBasmalah =
-                          isStartOfSurah && ayah.surah.number !== 1 && ayah.surah.number !== 9;
-                        const isSelected = selectedAyah?.number === ayah.number;
-                        const displayText = stripLeadingBasmalah(ayah);
-
-                        return (
-                          <React.Fragment key={ayah.number}>
-                            {isStartOfSurah && (
-                              <div className="my-2 rounded-lg border border-[#C5AA7A] bg-[#F3E9D2]/85 px-3 py-1 text-center">
-                                <p className="font-arabic text-lg font-bold text-[#14532D] sm:text-xl">
-                                  {ayah.surah.name}
-                                </p>
-                              </div>
-                            )}
-                            {showBasmalah && (
-                              <p className="font-arabic mb-1.5 text-center text-lg text-[#1C1917] sm:text-xl">
-                                بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                              </p>
-                            )}
-                            <span
-                              onClick={() => setSelectedAyah(ayah)}
-                              className={`font-arabic cursor-pointer rounded px-0.5 transition-colors ${
-                                isSelected
-                                  ? "bg-[#E7D8B1] text-[#14532D]"
-                                  : "text-[#1C1917] hover:bg-[#F1E8D3]"
-                              }`}
-                            >
-                              {displayText}{" "}
-                              <span className="mx-0.5 inline-block text-[0.8em] text-[#92400E]">
-                                ﴿{toArabicIndic(ayah.numberInSurah)}﴾
-                              </span>{" "}
-                            </span>
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Page Footer */}
-                <div className="flex shrink-0 items-center justify-center border-t border-[#E5D7B8] pt-1.5">
-                  <span className="rounded-full border border-[#D4BC8E] bg-[#F4EAD2] px-3 py-0.5 font-arabic text-xs font-bold text-[#6B5434]">
-                    {toArabicIndic(pageNo)} · Halaman {pageNo} dari 604
-                  </span>
-                </div>
-              </div>
-            </div>
+          {/* Desktop: Left = Even Page, Right = Odd Page (Authentic RTL Mushaf) */}
+          <div className="grid flex-1 min-h-0 grid-cols-1 overflow-hidden rounded-xl lg:grid-cols-2">
+            {renderMushafPage(leftData, "left")}
+            {renderMushafPage(rightData, "right")}
           </div>
         </div>
       </div>
 
       {/* Bottom Ayat Inspector Bar (or Quick Tip) */}
       {selectedAyah ? (
-        <div className="mx-auto flex w-full max-w-[820px] shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] px-4 py-2.5 shadow-sm">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] px-4 py-2 shadow-sm">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-[#14532D] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
@@ -434,7 +472,7 @@ export function MushafBookView({
                 {selectedAyah.surah.englishName} · Hal {selectedAyah.page} · Juz {selectedAyah.juz}
               </span>
             </div>
-            <p className="mt-0.5 line-clamp-2 text-xs text-[#44403C]">
+            <p className="mt-0.5 line-clamp-1 text-xs text-[#44403C]">
               {selectedAyah.translation || "Terjemahan tidak tersedia."}
             </p>
           </div>
@@ -486,7 +524,7 @@ export function MushafBookView({
         </div>
       ) : (
         <p className="shrink-0 text-center font-mono text-[11px] text-[#78716C]">
-          1 Halaman Mushaf · Klik ayat untuk terjemahan, audio, atau latihan tulis · Panah ← / → untuk balik halaman
+          Mushaf 2 Halaman (1 Layar Penuh Tanpa Scroll) · Klik ayat untuk terjemahan, audio, atau latihan tulis · Panah ← / → untuk balik halaman
         </p>
       )}
     </div>
