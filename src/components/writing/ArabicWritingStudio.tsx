@@ -24,13 +24,11 @@ export interface ArabicWritingStudioProps {
   externalTarget: WritingTarget | null;
 }
 
-type WritingSubMode = "TRACE" | "FREE";
 type PenKind = "qalam" | "round" | "eraser";
 
 const NOTES_STORAGE_KEY = "mushaf-tulis-saved-notes-v1";
 
 export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps) {
-  const [subMode, setSubMode] = useState<WritingSubMode>("TRACE");
   const [activeTarget, setActiveTarget] = useState<WritingTarget>(
     externalTarget ?? STARTER_WRITING_VERSES[0],
   );
@@ -58,7 +56,6 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   useEffect(() => {
     if (externalTarget) {
       setActiveTarget(externalTarget);
-      setSubMode("TRACE");
     }
   }, [externalTarget]);
 
@@ -166,7 +163,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   const handleEvaluate = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const result = evaluateArabicWriting(canvas, activeTarget.arabicText, subMode);
+    const result = evaluateArabicWriting(canvas, activeTarget.arabicText, "TRACE");
     setEvaluation(result);
     setShowOverlay(true);
   };
@@ -288,7 +285,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
     if (!dataUrl) return;
     const note: SavedWritingNote = {
       id: String(Date.now()),
-      label: subMode === "FREE" ? "Tulisan Bebas" : activeTarget.label,
+      label: activeTarget.label,
       dataUrl,
       createdAt: new Date().toLocaleTimeString("id-ID", {
         hour: "2-digit",
@@ -310,31 +307,13 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
     <div className="mx-auto flex w-full max-w-[1520px] flex-1 min-h-0 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
       {/* Left Panel: Tracing Presets & 28 Huruf Hijaiyah */}
       <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] shadow-xs lg:w-[320px] xl:w-[350px]">
-        <div className="border-b border-[#EAE3D5] p-3.5">
-          <div className="flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-[#EFECE3] p-1">
-            <button
-              type="button"
-              onClick={() => setSubMode("TRACE")}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                subMode === "TRACE"
-                  ? "bg-[#14532D] text-white"
-                  : "text-[#57534E] hover:bg-[#E4DFD3]"
-              }`}
-            >
-              Tebalkan (Tracing)
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubMode("FREE")}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                subMode === "FREE"
-                  ? "bg-[#1C1917] text-white"
-                  : "text-[#57534E] hover:bg-[#E4DFD3]"
-              }`}
-            >
-              Tulis Bebas
-            </button>
-          </div>
+        <div className="border-b border-[#EAE3D5] px-4 py-3">
+          <p className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
+            Mode Tebalkan (Tracing) &amp; Evaluasi
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#78716C]">
+            Pilih ayat atau huruf Hijaiyah di bawah untuk dilatih di kanvas
+          </p>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
@@ -356,11 +335,11 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 type="button"
                 onClick={() => {
                   if (!customArabic.trim()) return;
-                  setSubMode("TRACE");
                   setActiveTarget({
                     label: "Teks Kustom",
                     arabicText: customArabic.trim(),
                   });
+                  setEvaluation(null);
                 }}
                 className="rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#166534]"
               >
@@ -376,14 +355,14 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
             </p>
             <div className="mt-1.5 space-y-1.5">
               {STARTER_WRITING_VERSES.map((v) => {
-                const active = subMode === "TRACE" && activeTarget.label === v.label;
+                const active = activeTarget.label === v.label;
                 return (
                   <button
                     key={v.label}
                     type="button"
                     onClick={() => {
-                      setSubMode("TRACE");
                       setActiveTarget(v);
+                      setEvaluation(null);
                     }}
                     className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
                       active
@@ -411,20 +390,19 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
             </div>
             <div className="mt-2 grid grid-cols-7 gap-1.5">
               {HIJAIYAH_LETTERS.map((item) => {
-                const isSelected =
-                  subMode === "TRACE" && activeTarget.arabicText === item.harakatSample;
+                const isSelected = activeTarget.arabicText === item.harakatSample;
                 return (
                   <button
                     key={item.letter}
                     type="button"
                     title={`${item.name} (${item.translit}) — ${item.makhraj}`}
                     onClick={() => {
-                      setSubMode("TRACE");
                       setActiveTarget({
                         label: `Huruf ${item.name} (${item.translit})`,
                         arabicText: item.harakatSample,
                         translation: `Makhraj: ${item.makhraj}`,
                       });
+                      setEvaluation(null);
                     }}
                     className={`flex flex-col items-center justify-center rounded-xl border py-1.5 transition-colors ${
                       isSelected
@@ -595,27 +573,25 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DA] bg-[#FAF6EC] px-4 py-2">
             <div>
               <span className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
-                {subMode === "FREE" ? "Kanvas Bebas · Mushaf Pribadi" : `Tracing · ${activeTarget.label}`}
+                Tracing · {activeTarget.label}
               </span>
-              {subMode === "TRACE" && activeTarget.translation && (
+              {activeTarget.translation && (
                 <p className="text-xs text-[#57534E]">{activeTarget.translation}</p>
               )}
             </div>
-            {subMode === "TRACE" && (
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] text-[#78716C]">Opasitas Panduan</span>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={0.5}
-                  step={0.05}
-                  value={guideOpacity}
-                  onChange={(e) => setGuideOpacity(Number(e.target.value))}
-                  aria-label="Opasitas Panduan"
-                  className="h-1.5 w-20 accent-[#92400E]"
-                />
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[10px] text-[#78716C]">Opasitas Panduan</span>
+              <input
+                type="range"
+                min={0.1}
+                max={0.5}
+                step={0.05}
+                value={guideOpacity}
+                onChange={(e) => setGuideOpacity(Number(e.target.value))}
+                aria-label="Opasitas Panduan"
+                className="h-1.5 w-20 accent-[#92400E]"
+              />
+            </div>
           </div>
 
           {/* Interactive Ruled Calligraphy Canvas */}
@@ -633,17 +609,15 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
             )}
 
             {/* Tracing Arabic Guide Overlay */}
-            {subMode === "TRACE" && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8">
-                <p
-                  dir="rtl"
-                  className="font-arabic text-center text-5xl leading-[1.9] text-[#1C1917] select-none sm:text-6xl md:text-7xl"
-                  style={{ opacity: guideOpacity }}
-                >
-                  {activeTarget.arabicText}
-                </p>
-              </div>
-            )}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8">
+              <p
+                dir="rtl"
+                className="font-arabic text-center text-5xl leading-[1.9] text-[#1C1917] select-none sm:text-6xl md:text-7xl"
+                style={{ opacity: guideOpacity }}
+              >
+                {activeTarget.arabicText}
+              </p>
+            </div>
 
             {/* Evaluation Visual Overlay (Green = accurate, Red = missed) */}
             {showOverlay && evaluation?.overlayDataUrl && (

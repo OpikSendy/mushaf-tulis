@@ -10,14 +10,26 @@ import {
   Pause,
   PenTool,
   Play,
+  Repeat,
   Search,
   Volume2,
 } from "lucide-react";
+import type { RepeatMode } from "@/app/page";
 import { AudioTrack, AyatItem, SurahDetail, SurahSummary, WritingTarget } from "@/types/quran";
 
 export interface FullQuranReaderProps {
   onSendToWriting: (target: WritingTarget) => void;
   activeAudioKey: string | null;
+  activeQueueSurahNo: number | null;
+  isAudioPlaying: boolean;
+  repeatMode: RepeatMode;
+  onCycleRepeatMode: () => void;
+  onStartSurahQueue: (
+    surahNo: number,
+    surahName: string,
+    ayahs: AyatItem[],
+    startIndex?: number,
+  ) => void;
   onToggleAudio: (track: AudioTrack) => void;
 }
 
@@ -34,6 +46,11 @@ function toArabicIndic(num: number): string {
 export function FullQuranReader({
   onSendToWriting,
   activeAudioKey,
+  activeQueueSurahNo,
+  isAudioPlaying,
+  repeatMode,
+  onCycleRepeatMode,
+  onStartSurahQueue,
   onToggleAudio,
 }: FullQuranReaderProps) {
   const [surahList, setSurahList] = useState<SurahSummary[]>([]);
@@ -57,6 +74,17 @@ export function FullQuranReader({
   const [bookmarks, setBookmarks] = useState<string[]>([]);
 
   const surahCacheRef = useRef<Map<number, SurahDetail>>(new Map());
+  const ayatRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  // Smooth auto-scroll to active recited ayah
+  useEffect(() => {
+    if (!activeAudioKey || !activeSurah) return;
+    if (!activeAudioKey.startsWith(`${activeSurah.nomor}:`)) return;
+    const el = ayatRefs.current[activeAudioKey];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [activeAudioKey, activeSurah]);
 
   // Load saved bookmarks
   useEffect(() => {
@@ -360,27 +388,54 @@ export function FullQuranReader({
                   <button
                     type="button"
                     onClick={() => {
-                      const url = activeSurah.audioFull["05"];
-                      if (url) {
-                        onToggleAudio({
-                          key: `surah-${activeSurah.nomor}`,
-                          title: `Surah ${activeSurah.namaLatin}`,
-                          subtitle: "Misyari Rasyid Al-Afasy",
-                          url,
-                        });
+                      if (
+                        activeQueueSurahNo === activeSurah.nomor &&
+                        activeAudioKey &&
+                        isAudioPlaying
+                      ) {
+                        const activeNo = Number(activeAudioKey.split(":")[1] || 1);
+                        const activeAyat =
+                          activeSurah.ayat.find((a) => a.nomorAyat === activeNo) ??
+                          activeSurah.ayat[0];
+                        if (activeAyat?.audio?.["05"]) {
+                          onToggleAudio({
+                            key: `${activeSurah.nomor}:${activeAyat.nomorAyat}`,
+                            title: `QS ${activeSurah.namaLatin} : ${activeAyat.nomorAyat}`,
+                            subtitle: "Misyari Rasyid Al-Afasy",
+                            url: activeAyat.audio["05"],
+                          });
+                        }
+                      } else {
+                        onStartSurahQueue(
+                          activeSurah.nomor,
+                          activeSurah.namaLatin,
+                          activeSurah.ayat,
+                          0,
+                        );
                       }
                     }}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#166534]"
                   >
-                    {activeAudioKey === `surah-${activeSurah.nomor}` ? (
+                    {activeQueueSurahNo === activeSurah.nomor && isAudioPlaying ? (
                       <Pause className="h-3.5 w-3.5" />
                     ) : (
                       <Volume2 className="h-3.5 w-3.5" />
                     )}
                     <span>
-                      {activeAudioKey === `surah-${activeSurah.nomor}`
+                      {activeQueueSurahNo === activeSurah.nomor && isAudioPlaying
                         ? "Jeda Murottal Surah"
-                        : "Putar Murottal Surah (Al-Afasy)"}
+                        : "Putar Murottal Surah (Sync per Ayat)"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onCycleRepeatMode}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBE] bg-white px-3 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#EFECE3]"
+                  >
+                    <Repeat className="h-3.5 w-3.5 text-[#92400E]" />
+                    <span>
+                      Ulangi Ayat: {repeatMode === "loop" ? "Loop ∞" : `${repeatMode}×`}
                     </span>
                   </button>
                 </div>
@@ -388,7 +443,7 @@ export function FullQuranReader({
 
               {/* Ayat List */}
               <div className="space-y-3.5">
-                {activeSurah.ayat.map((ayat: AyatItem) => {
+                {activeSurah.ayat.map((ayat: AyatItem, idx: number) => {
                   const audioKey = `${activeSurah.nomor}:${ayat.nomorAyat}`;
                   const isPlaying = activeAudioKey === audioKey;
                   const isBookmarked = bookmarks.includes(audioKey);
@@ -397,27 +452,50 @@ export function FullQuranReader({
                   return (
                     <article
                       key={ayat.nomorAyat}
-                      className="rounded-2xl border border-[#E5DEC9] bg-[#FAF6EC] p-4 sm:p-5 transition-colors hover:border-[#CBBFA8]"
+                      ref={(el) => {
+                        ayatRefs.current[audioKey] = el;
+                      }}
+                      className={`rounded-2xl border p-4 sm:p-5 transition-all duration-300 ${
+                        isPlaying
+                          ? "border-[#14532D] bg-[#EAF3ED] shadow-md ring-2 ring-[#14532D]/20"
+                          : "border-[#E5DEC9] bg-[#FAF6EC] hover:border-[#CBBFA8]"
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-[#ECE5D5] pb-2.5">
-                        <span className="rounded-lg border border-[#DDD5C7] bg-[#F2ECE0] px-2.5 py-0.5 font-mono text-xs font-bold text-[#14532D]">
-                          QS {activeSurah.nomor}:{ayat.nomorAyat}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded-lg px-2.5 py-0.5 font-mono text-xs font-bold transition-colors ${
+                              isPlaying
+                                ? "bg-[#14532D] text-white"
+                                : "border border-[#DDD5C7] bg-[#F2ECE0] text-[#14532D]"
+                            }`}
+                          >
+                            QS {activeSurah.nomor}:{ayat.nomorAyat}
+                          </span>
+
+                          {isPlaying && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#14532D]">
+                              <span className="flex items-end gap-0.5 h-3" aria-hidden="true">
+                                <span className="w-0.5 h-2 bg-[#14532D] rounded-full animate-bounce" />
+                                <span className="w-0.5 h-3 bg-[#92400E] rounded-full animate-pulse" />
+                                <span className="w-0.5 h-1.5 bg-[#14532D] rounded-full animate-bounce" />
+                              </span>
+                              <span>Sedang Dibaca</span>
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              const url = ayat.audio["05"];
-                              if (url) {
-                                onToggleAudio({
-                                  key: audioKey,
-                                  title: `QS ${activeSurah.namaLatin} : ${ayat.nomorAyat}`,
-                                  subtitle: "Misyari Rasyid Al-Afasy",
-                                  url,
-                                });
-                              }
-                            }}
+                            onClick={() =>
+                              onStartSurahQueue(
+                                activeSurah.nomor,
+                                activeSurah.namaLatin,
+                                activeSurah.ayat,
+                                idx,
+                              )
+                            }
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                               isPlaying
                                 ? "bg-[#14532D] text-white"
