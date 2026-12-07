@@ -26,15 +26,22 @@ import {
 } from "@/lib/writingEvaluator";
 import { SavedWritingNote, WritingTarget } from "@/types/quran";
 
+import type { ReadingAtmosphere } from "@/app/page";
+
 export interface ArabicWritingStudioProps {
   externalTarget: WritingTarget | null;
+  atmosphere?: ReadingAtmosphere;
 }
 
 type PenKind = "qalam" | "round" | "eraser";
 
 const NOTES_STORAGE_KEY = "mushaf-tulis-saved-notes-v1";
 
-export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps) {
+export function ArabicWritingStudio({
+  externalTarget,
+  atmosphere = "warm",
+}: ArabicWritingStudioProps) {
+  const isNight = atmosphere === "night";
   const [activeTarget, setActiveTarget] = useState<WritingTarget>(
     externalTarget ?? STARTER_WRITING_VERSES[0],
   );
@@ -42,7 +49,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
   const [penKind, setPenKind] = useState<PenKind>("qalam");
   const [penSize, setPenSize] = useState<number>(8);
-  const [inkColor, setInkColor] = useState<string>("#1C1917");
+  const [inkColor, setInkColor] = useState<string>(isNight ? "#EAE3D5" : "#1C1917");
   const [showGuideLines, setShowGuideLines] = useState<boolean>(true);
   const [guideOpacity, setGuideOpacity] = useState<number>(0.24);
 
@@ -63,6 +70,19 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   const chunks = splitArabicVerseIntoChunks(activeTarget.arabicText, 6);
   const safeChunkIndex = Math.min(chunkIndex, Math.max(0, chunks.length - 1));
   const currentArabicChunk = chunks[safeChunkIndex] ?? activeTarget.arabicText;
+
+  // Auto-switch ink contrast when toggling between light/sepia and night atmosphere
+  useEffect(() => {
+    setInkColor((prev) => {
+      if (isNight && (prev === "#1C1917" || prev === "#14532D" || prev === "#78350F")) {
+        return "#EAE3D5";
+      }
+      if (!isNight && (prev === "#EAE3D5" || prev === "#4E9A6E" || prev === "#C9A66B")) {
+        return "#1C1917";
+      }
+      return prev;
+    });
+  }, [isNight]);
 
   // Sync external verse sent from Full Al-Qur'an / Mushaf reader
   useEffect(() => {
@@ -292,7 +312,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
     const ctx = out.getContext("2d");
     if (!ctx) return null;
 
-    ctx.fillStyle = "#FCF9F2";
+    ctx.fillStyle = isNight ? "#1A221D" : "#FCF9F2";
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(canvas, 0, 0);
     return out.toDataURL("image/png");
@@ -333,12 +353,12 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-1 min-h-0 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
       {/* Left Panel: Tracing Presets & 28 Huruf Hijaiyah */}
-      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] shadow-xs lg:w-[320px] xl:w-[350px]">
-        <div className="border-b border-[#EAE3D5] px-4 py-3">
-          <p className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
+      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-xs transition-colors duration-500 lg:w-[320px] xl:w-[350px]">
+        <div className="border-b border-[var(--border-soft)] px-4 py-3">
+          <p className="font-mono text-[10px] font-bold tracking-wider text-[var(--accent-emerald)] uppercase">
             Mode Tebalkan (Tracing) &amp; Evaluasi
           </p>
-          <p className="mt-0.5 text-[11px] text-[#78716C]">
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
             Pilih ayat atau huruf Hijaiyah di bawah untuk dilatih di kanvas
           </p>
         </div>
@@ -346,7 +366,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
         <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
           {/* Custom Arabic Input */}
           <div>
-            <label className="block font-mono text-[10px] font-bold tracking-wider text-[#57534E] uppercase">
+            <label className="block font-mono text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
               Teks Arab Sendiri (Opsional)
             </label>
             <div className="mt-1.5 flex gap-1.5">
@@ -356,7 +376,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 value={customArabic}
                 onChange={(e) => setCustomArabic(e.target.value)}
                 placeholder="Ketik / tempel huruf atau ayat..."
-                className="font-arabic min-w-0 flex-1 rounded-xl border border-[#DDD5C7] bg-[#F7F3EA] px-3 py-1.5 text-base text-[#1C1917] focus:border-[#14532D] focus:outline-none"
+                className="font-arabic min-w-0 flex-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-3 py-1.5 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-emerald)] focus:outline-none"
               />
               <button
                 type="button"
@@ -368,7 +388,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                   });
                   setEvaluation(null);
                 }}
-                className="rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#166534]"
+                className="rounded-xl bg-[var(--accent-emerald)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
               >
                 Pakai
               </button>
@@ -377,7 +397,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
           {/* Starter Verses */}
           <div>
-            <p className="font-mono text-[10px] font-bold tracking-wider text-[#57534E] uppercase">
+            <p className="font-mono text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
               Ayat Latihan Cepat
             </p>
             <div className="mt-1.5 space-y-1.5">
@@ -393,12 +413,12 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                     }}
                     className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
                       active
-                        ? "border-[#14532D] bg-[#E8F0EA]"
-                        : "border-[#E5DEC9] bg-[#FAF6EC] hover:bg-[#F3EDE0]"
+                        ? "border-[var(--accent-emerald)] bg-[var(--bg-accent-soft)]"
+                        : "border-[var(--border-soft)] bg-[var(--bg-card)] hover:bg-[var(--bg-muted)]"
                     }`}
                   >
-                    <p className="text-xs font-bold text-[#1C1917]">{v.label}</p>
-                    <p dir="rtl" className="font-arabic mt-1 truncate text-lg text-[#14532D]">
+                    <p className="text-xs font-bold text-[var(--text-primary)]">{v.label}</p>
+                    <p dir="rtl" className="font-arabic mt-1 truncate text-lg text-[var(--accent-emerald)]">
                       {v.arabicText}
                     </p>
                   </button>
@@ -410,10 +430,10 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
           {/* 28 Huruf Hijaiyah Grid */}
           <div>
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] font-bold tracking-wider text-[#57534E] uppercase">
+              <p className="font-mono text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
                 28 Huruf Hijaiyah
               </p>
-              <span className="font-mono text-[10px] text-[#78716C]">Klik untuk latih</span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">Klik untuk latih</span>
             </div>
             <div className="mt-2 grid grid-cols-7 gap-1.5">
               {HIJAIYAH_LETTERS.map((item) => {
@@ -433,8 +453,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                     }}
                     className={`flex flex-col items-center justify-center rounded-xl border py-1.5 transition-colors ${
                       isSelected
-                        ? "border-[#14532D] bg-[#14532D] text-white"
-                        : "border-[#DDD5C7] bg-[#FAF6EC] text-[#1C1917] hover:bg-[#EFECE3]"
+                        ? "border-[var(--accent-emerald)] bg-[var(--accent-emerald)] text-white"
+                        : "border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
                     }`}
                   >
                     <span className="font-arabic text-xl leading-none">{item.letter}</span>
@@ -449,17 +469,17 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
       {/* Right Main Writing Canvas */}
       <section className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex flex-1 min-h-[460px] flex-col overflow-hidden rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] shadow-xs">
+        <div className="flex flex-1 min-h-[460px] flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-xs transition-colors duration-500">
           {/* Calligraphy Tool Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE3D5] bg-[#F7F3EA]/80 px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-card)]/80 px-4 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPenKind("qalam")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   penKind === "qalam"
-                    ? "bg-[#14532D] text-white"
-                    : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                    ? "bg-[var(--accent-emerald)] text-white"
+                    : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -470,8 +490,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 onClick={() => setPenKind("round")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   penKind === "round"
-                    ? "bg-[#1C1917] text-white"
-                    : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                    ? "bg-[var(--accent-emerald)] text-white"
+                    : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
                 }`}
               >
                 <PenTool className="h-3.5 w-3.5" />
@@ -482,8 +502,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 onClick={() => setPenKind("eraser")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   penKind === "eraser"
-                    ? "bg-[#92400E] text-white"
-                    : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                    ? "bg-[var(--accent-gold)] text-white"
+                    : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
                 }`}
               >
                 <Eraser className="h-3.5 w-3.5" />
@@ -491,12 +511,19 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               </button>
 
               {/* Ink Swatches */}
-              <div className="ml-1 flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white px-2 py-1">
-                {[
-                  { color: "#1C1917", label: "Tinta Hitam" },
-                  { color: "#14532D", label: "Zamrud" },
-                  { color: "#78350F", label: "Sepia" },
-                ].map((sw) => (
+              <div className="ml-1 flex items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2 py-1">
+                {(isNight
+                  ? [
+                      { color: "#EAE3D5", label: "Krem Malam" },
+                      { color: "#4E9A6E", label: "Zamrud" },
+                      { color: "#C9A66B", label: "Emas" },
+                    ]
+                  : [
+                      { color: "#1C1917", label: "Tinta Hitam" },
+                      { color: "#14532D", label: "Zamrud" },
+                      { color: "#78350F", label: "Sepia" },
+                    ]
+                ).map((sw) => (
                   <button
                     key={sw.color}
                     type="button"
@@ -506,7 +533,9 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                       if (penKind === "eraser") setPenKind("qalam");
                     }}
                     className={`h-4 w-4 rounded-full border transition-transform ${
-                      inkColor === sw.color ? "scale-115 ring-2 ring-[#14532D]/40" : "border-[#D6CFC2]"
+                      inkColor === sw.color
+                        ? "scale-115 ring-2 ring-[var(--accent-emerald)]/50"
+                        : "border-[var(--border-soft)]"
                     }`}
                     style={{ backgroundColor: sw.color }}
                   />
@@ -514,8 +543,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               </div>
 
               {/* Pen Size */}
-              <div className="flex items-center gap-1.5 rounded-lg border border-[#DDD5C7] bg-white px-2.5 py-1">
-                <span className="font-mono text-[10px] text-[#78716C]">{penSize}px</span>
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1">
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">{penSize}px</span>
                 <input
                   type="range"
                   min={3}
@@ -523,7 +552,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                   value={penSize}
                   onChange={(e) => setPenSize(Number(e.target.value))}
                   aria-label="Ukuran Pena"
-                  className="h-1.5 w-16 accent-[#14532D]"
+                  className="h-1.5 w-16 accent-[var(--accent-emerald)]"
                 />
               </div>
             </div>
@@ -535,8 +564,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 onClick={() => setShowGuideLines((v) => !v)}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                   showGuideLines
-                    ? "bg-[#EFECE3] text-[#1C1917]"
-                    : "border border-[#DDD5C7] bg-white text-[#78716C]"
+                    ? "bg-[var(--bg-muted)] text-[var(--text-primary)]"
+                    : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-muted)]"
                 }`}
               >
                 <Grid className="h-3.5 w-3.5" />
@@ -547,7 +576,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 onClick={handleUndo}
                 disabled={undoStackRef.current.length === 0 && historyTick >= 0}
                 title="Undo"
-                className="rounded-lg border border-[#DDD5C7] bg-white p-1.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-40"
+                className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] disabled:opacity-40"
               >
                 <Undo2 className="h-3.5 w-3.5" />
               </button>
@@ -556,7 +585,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 onClick={handleRedo}
                 disabled={redoStackRef.current.length === 0 && historyTick >= 0}
                 title="Redo"
-                className="rounded-lg border border-[#DDD5C7] bg-white p-1.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-40"
+                className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] disabled:opacity-40"
               >
                 <Redo2 className="h-3.5 w-3.5" />
               </button>
@@ -564,7 +593,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 type="button"
                 onClick={handleClear}
                 title="Bersihkan Kanvas"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#57534E] hover:bg-red-50 hover:text-red-700"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-red-950/15 hover:text-red-500"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Bersihkan</span>
@@ -572,7 +601,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               <button
                 type="button"
                 onClick={handleEvaluate}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#92400E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#78350F]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-gold)] px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
               >
                 <ScanSearch className="h-3.5 w-3.5" />
                 <span>Evaluasi</span>
@@ -580,7 +609,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               <button
                 type="button"
                 onClick={handleSaveToGallery}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#166534]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-emerald)] px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Simpan</span>
@@ -589,7 +618,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 type="button"
                 onClick={handleDownloadPng}
                 title="Unduh PNG"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#EFECE3]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
               >
                 <Download className="h-3.5 w-3.5" />
               </button>
@@ -597,14 +626,14 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
           </div>
 
           {/* Target Context Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DA] bg-[#FAF6EC] px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-card)] px-4 py-2">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
+                <span className="font-mono text-[10px] font-bold tracking-wider text-[var(--accent-emerald)] uppercase">
                   Tracing · {activeTarget.label}
                 </span>
                 {chunks.length > 1 && (
-                  <div className="inline-flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white px-1.5 py-0.5">
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] px-1.5 py-0.5">
                     <button
                       type="button"
                       disabled={safeChunkIndex <= 0}
@@ -612,12 +641,12 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                         setChunkIndex((i) => Math.max(0, i - 1));
                         handleClear();
                       }}
-                      className="rounded p-0.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-35"
+                      className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] disabled:opacity-35"
                       title="Penggalan Sebelumnya"
                     >
                       <ChevronRight className="h-3 w-3" />
                     </button>
-                    <span className="font-mono text-[10px] font-semibold text-[#1C1917]">
+                    <span className="font-mono text-[10px] font-semibold text-[var(--text-primary)]">
                       Bagian {safeChunkIndex + 1}/{chunks.length}
                     </span>
                     <button
@@ -627,7 +656,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                         setChunkIndex((i) => Math.min(chunks.length - 1, i + 1));
                         handleClear();
                       }}
-                      className="rounded p-0.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-35"
+                      className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] disabled:opacity-35"
                       title="Penggalan Berikutnya"
                     >
                       <ChevronLeft className="h-3 w-3" />
@@ -636,11 +665,13 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 )}
               </div>
               {activeTarget.translation && (
-                <p className="mt-0.5 line-clamp-1 text-xs text-[#57534E]">{activeTarget.translation}</p>
+                <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
+                  {activeTarget.translation}
+                </p>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] text-[#78716C]">Opasitas Panduan</span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">Opasitas Panduan</span>
               <input
                 type="range"
                 min={0.1}
@@ -649,7 +680,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                 value={guideOpacity}
                 onChange={(e) => setGuideOpacity(Number(e.target.value))}
                 aria-label="Opasitas Panduan"
-                className="h-1.5 w-20 accent-[#92400E]"
+                className="h-1.5 w-20 accent-[var(--accent-gold)]"
               />
             </div>
           </div>
@@ -657,14 +688,14 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
           {/* Interactive Ruled Calligraphy Canvas */}
           <div
             ref={containerRef}
-            className="relative flex-1 overflow-hidden bg-[#FCF9F2]"
+            className="relative flex-1 overflow-hidden bg-[var(--bg-paper)] transition-colors duration-500"
           >
             {/* Optional Ruled Writing Guide Lines */}
             {showGuideLines && (
               <div className="pointer-events-none absolute inset-0 flex flex-col justify-center">
-                <div className="h-24 border-y border-dashed border-[#D6CEBE]" />
-                <div className="h-14 border-b border-[#C5B9A2]" />
-                <div className="h-20 border-b border-dashed border-[#D6CEBE]" />
+                <div className="h-24 border-y border-dashed border-[var(--border-soft)]" />
+                <div className="h-14 border-b border-[var(--border-ornament)]/70" />
+                <div className="h-20 border-b border-dashed border-[var(--border-soft)]" />
               </div>
             )}
 
@@ -673,7 +704,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               <p
                 ref={guideTextRef}
                 dir="rtl"
-                className="font-arabic whitespace-nowrap text-center text-4xl leading-normal text-[#1C1917] select-none sm:text-5xl md:text-6xl"
+                className="font-arabic whitespace-nowrap text-center text-4xl leading-normal text-[var(--text-primary)] select-none sm:text-5xl md:text-6xl"
                 style={{ opacity: guideOpacity }}
               >
                 {currentArabicChunk}
@@ -701,20 +732,20 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
             {/* Floating Lapisan 1 Evaluation Card (Never resizes canvas!) */}
             {evaluation && (
-              <div className="absolute right-3 bottom-3 left-3 z-30 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2]/95 p-3 shadow-lg backdrop-blur-md">
+              <div className="absolute right-3 bottom-3 left-3 z-30 rounded-2xl border border-[var(--border-ornament)] bg-[var(--bg-paper)]/95 p-3 shadow-lg backdrop-blur-md">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#215E3C] font-mono text-sm font-bold text-white">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-emerald)] font-mono text-sm font-bold text-white">
                       {evaluation.isEmpty ? "—" : evaluation.overallScore}
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#215E3C]" />
-                        <span className="text-xs font-bold text-[#1C1917]">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent-emerald)]" />
+                        <span className="text-xs font-bold text-[var(--text-primary)]">
                           {evaluation.gradeLabel}
                         </span>
                       </div>
-                      <p className="font-mono text-[10px] text-[#78716C]">
+                      <p className="font-mono text-[10px] text-[var(--text-muted)]">
                         Lapisan 1 Offline · Hijau = Tepat · Merah = Terlewat
                       </p>
                     </div>
@@ -727,8 +758,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                         onClick={() => setShowOverlay((v) => !v)}
                         className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                           showOverlay
-                            ? "bg-[#215E3C] text-white"
-                            : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                            ? "bg-[var(--accent-emerald)] text-white"
+                            : "border border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
                         }`}
                       >
                         <Eye className="h-3 w-3" />
@@ -739,7 +770,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                       type="button"
                       onClick={() => setEvaluation(null)}
                       aria-label="Tutup hasil evaluasi"
-                      className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3]"
+                      className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -753,14 +784,14 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                       { label: "Kelengkapan", val: evaluation.coverageScore },
                       { label: "Keseimbangan Zona", val: evaluation.zoneScore },
                     ].map((m) => (
-                      <div key={m.label} className="rounded-xl border border-[#EAE3D5] bg-[#FAF6EC] px-2.5 py-1">
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-[#57534E]">
+                      <div key={m.label} className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] px-2.5 py-1">
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--text-secondary)]">
                           <span>{m.label}</span>
-                          <span className="font-mono text-[#1C1917]">{m.val}%</span>
+                          <span className="font-mono text-[var(--text-primary)]">{m.val}%</span>
                         </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E5DEC9]">
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--border-soft)]">
                           <div
-                            className="h-full rounded-full bg-[#215E3C]"
+                            className="h-full rounded-full bg-[var(--accent-emerald)]"
                             style={{ width: `${m.val}%` }}
                           />
                         </div>
@@ -769,7 +800,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                   </div>
                 )}
 
-                <ul className="mt-2 space-y-0.5 text-[11px] text-[#44403C]">
+                <ul className="mt-2 space-y-0.5 text-[11px] text-[var(--text-secondary)]">
                   {evaluation.feedback.map((msg, i) => (
                     <li key={i}>• {msg}</li>
                   ))}
@@ -781,9 +812,9 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
         {/* Saved Handwriting Notes Strip */}
         {savedNotes.length > 0 && (
-          <div className="rounded-2xl border border-[#DDD5C7] bg-[#FCF9F2] p-3">
+          <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="font-mono text-[10px] font-bold tracking-wider text-[#57534E] uppercase">
+              <span className="font-mono text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
                 Catatan Latihan Tersimpan ({savedNotes.length})
               </span>
             </div>
@@ -791,7 +822,7 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               {savedNotes.map((note) => (
                 <div
                   key={note.id}
-                  className="w-40 shrink-0 overflow-hidden rounded-xl border border-[#E5DEC9] bg-[#FAF6EC]"
+                  className="w-40 shrink-0 overflow-hidden rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)]"
                 >
                   <img
                     src={note.dataUrl}
@@ -799,10 +830,10 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
                     className="h-20 w-full object-cover"
                   />
                   <div className="flex items-center justify-between px-2 py-1">
-                    <span className="truncate text-[10px] font-semibold text-[#1C1917]">
+                    <span className="truncate text-[10px] font-semibold text-[var(--text-primary)]">
                       {note.label}
                     </span>
-                    <span className="font-mono text-[9px] text-[#78716C]">{note.createdAt}</span>
+                    <span className="font-mono text-[9px] text-[var(--text-muted)]">{note.createdAt}</span>
                   </div>
                 </div>
               ))}

@@ -206,27 +206,27 @@ export function FullQuranReader({
       {/* Left Sidebar: 114 Surah Navigator (Hidden in Mode Tenang) */}
       {!zenMode && (
         <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-[0_6px_24px_-10px_rgba(28,25,23,0.06)] transition-colors duration-500 lg:w-[320px] xl:w-[340px]">
-        <div className="border-b border-[#EAE3D5] p-3.5">
+        <div className="border-b border-[var(--border-soft)] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-[#14532D]" />
-              <h2 className="text-xs font-bold tracking-wider text-[#1C1917] uppercase">
+              <BookOpen className="h-4 w-4 text-[var(--accent-emerald)]" />
+              <h2 className="text-xs font-bold tracking-wider text-[var(--text-primary)] uppercase">
                 Daftar 114 Surah
               </h2>
             </div>
-            <span className="rounded-full bg-[#EFECE3] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#57534E]">
+            <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
               {bookmarks.length} Ditandai
             </span>
           </div>
 
           <div className="relative mt-2.5">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari surah (mis. Al-Kahfi, 36)..."
-              className="w-full rounded-xl border border-[#DDD5C7] bg-[#F7F3EA] py-1.5 pr-3 pl-8 text-xs text-[#1C1917] placeholder:text-[#78716C] focus:border-[#14532D] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-emerald)] focus:outline-none"
             />
           </div>
 
@@ -238,8 +238,8 @@ export function FullQuranReader({
                 onClick={() => setRevelationFilter(tab)}
                 className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
                   revelationFilter === tab
-                    ? "bg-[#14532D] text-[#FCF9F2]"
-                    : "bg-[#EFECE3] text-[#57534E] hover:bg-[#E4DFD3]"
+                    ? "bg-[var(--accent-emerald)] text-white"
+                    : "bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:opacity-85"
                 }`}
               >
                 {tab === "ALL" ? "Semua" : tab}
@@ -248,14 +248,14 @@ export function FullQuranReader({
           </div>
         </div>
 
-        <div className="max-h-[260px] flex-1 divide-y divide-[#F0EADF] overflow-y-auto lg:max-h-none">
+        <div className="max-h-[260px] flex-1 divide-y divide-[var(--border-soft)]/60 overflow-y-auto lg:max-h-none">
           {listLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#78716C]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#14532D]" />
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-emerald)]" />
               <span>Memuat 114 surah...</span>
             </div>
           ) : listError ? (
-            <div className="p-4 text-center text-xs text-red-700">{listError}</div>
+            <div className="p-4 text-center text-xs text-red-500">{listError}</div>
           ) : (
             filteredSurahs.map((surah) => {
               const active = surah.nomor === selectedSurahNo;
@@ -265,29 +265,29 @@ export function FullQuranReader({
                   type="button"
                   onClick={() => setSelectedSurahNo(surah.nomor)}
                   className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors ${
-                    active ? "bg-[#E8F0EA]" : "hover:bg-[#F4EFE4]"
+                    active ? "bg-[var(--bg-accent-soft)]" : "hover:bg-[var(--bg-muted)]/60"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold ${
                         active
-                          ? "bg-[#14532D] text-white"
-                          : "border border-[#DDD5C7] bg-[#F7F3EA] text-[#57534E]"
+                          ? "bg-[var(--accent-emerald)] text-white"
+                          : "border border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
                       }`}
                     >
                       {surah.nomor}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[#1C1917]">
+                      <p className="truncate text-xs font-bold text-[var(--text-primary)]">
                         {surah.namaLatin}
                       </p>
-                      <p className="truncate text-[11px] text-[#78716C]">
+                      <p className="truncate text-[11px] text-[var(--text-muted)]">
                         {surah.arti} · {surah.jumlahAyat} ayat
                       </p>
                     </div>
                   </div>
-                  <span className="font-arabic shrink-0 text-lg text-[#14532D]">
+                  <span className="font-arabic shrink-0 text-lg text-[var(--accent-emerald)]">
                     {surah.nama}
                   </span>
                 </button>
@@ -301,15 +301,15 @@ export function FullQuranReader({
       {/* Main Mushaf Reading Area */}
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-[0_6px_24px_-10px_rgba(28,25,23,0.06)] transition-colors duration-500">
         {/* Learning Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE3D5] bg-[#F7F3EA]/70 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-card)]/70 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowTranslit((v) => !v)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                 showTranslit
-                  ? "bg-[#1C1917] text-[#FCF9F2]"
-                  : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                  ? "bg-[var(--accent-emerald)] text-white"
+                  : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
               }`}
             >
               Latin
@@ -319,8 +319,8 @@ export function FullQuranReader({
               onClick={() => setShowTranslation((v) => !v)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                 showTranslation
-                  ? "bg-[#1C1917] text-[#FCF9F2]"
-                  : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                  ? "bg-[var(--accent-emerald)] text-white"
+                  : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
               }`}
             >
               Terjemah ID
@@ -333,8 +333,8 @@ export function FullQuranReader({
               }}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                 hafalanMode
-                  ? "bg-[#92400E] text-white"
-                  : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                  ? "bg-[var(--accent-gold)] text-white"
+                  : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)]"
               }`}
             >
               {hafalanMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -342,7 +342,7 @@ export function FullQuranReader({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white p-0.5">
+          <div className="flex items-center gap-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-paper)] p-0.5">
             {(["md", "lg", "xl"] as const).map((sz) => (
               <button
                 key={sz}
@@ -350,8 +350,8 @@ export function FullQuranReader({
                 onClick={() => setArabicSize(sz)}
                 className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                   arabicSize === sz
-                    ? "bg-[#14532D] text-white"
-                    : "text-[#57534E] hover:bg-[#F4EFE4]"
+                    ? "bg-[var(--accent-emerald)] text-white"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                 }`}
               >
                 {sz}
@@ -363,28 +363,28 @@ export function FullQuranReader({
         {/* Surah Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {surahLoading ? (
-            <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-[#78716C]">
-              <Loader2 className="h-6 w-6 animate-spin text-[#14532D]" />
+            <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-emerald)]" />
               <span>Memuat mushaf & audio...</span>
             </div>
           ) : surahError || !activeSurah ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
+            <div className="rounded-xl border border-red-300/40 bg-red-950/10 p-6 text-center text-sm text-red-500">
               {surahError ?? "Surah tidak ditemukan"}
             </div>
           ) : (
             <div className="mx-auto max-w-4xl space-y-5">
               {/* Surah Banner */}
-              <header className="rounded-2xl border border-[#D8CEBE] bg-[#F4EFE3] p-5 text-center">
-                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#92400E] uppercase">
+              <header className="rounded-2xl border border-[var(--border-ornament)]/60 bg-[var(--bg-card)] p-5 text-center transition-colors duration-500">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-[var(--accent-gold)] uppercase">
                   Surah Ke-{activeSurah.nomor} · {activeSurah.tempatTurun} · {activeSurah.jumlahAyat} Ayat
                 </span>
                 <div className="mt-2 flex flex-col items-center justify-center gap-1">
-                  <h2 className="font-arabic text-4xl font-bold text-[#14532D]">
+                  <h2 className="font-arabic text-4xl font-bold text-[var(--accent-emerald)]">
                     {activeSurah.nama}
                   </h2>
-                  <p className="text-lg font-bold text-[#1C1917]">
+                  <p className="text-lg font-bold text-[var(--text-primary)]">
                     {activeSurah.namaLatin} —{" "}
-                    <span className="font-normal text-[#57534E]">{activeSurah.arti}</span>
+                    <span className="font-normal text-[var(--text-secondary)]">{activeSurah.arti}</span>
                   </p>
                 </div>
 
@@ -418,7 +418,7 @@ export function FullQuranReader({
                         );
                       }
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#166534]"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                   >
                     {activeQueueSurahNo === activeSurah.nomor && isAudioPlaying ? (
                       <Pause className="h-3.5 w-3.5" />
@@ -435,9 +435,9 @@ export function FullQuranReader({
                   <button
                     type="button"
                     onClick={onCycleRepeatMode}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBE] bg-white px-3 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#EFECE3]"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)]"
                   >
-                    <Repeat className="h-3.5 w-3.5 text-[#92400E]" />
+                    <Repeat className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
                     <span>
                       Ulangi Ayat: {repeatMode === "loop" ? "Loop ∞" : `${repeatMode}×`}
                     </span>
@@ -478,11 +478,11 @@ export function FullQuranReader({
                           </span>
 
                           {isPlaying && (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#14532D]">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-emerald)]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-emerald)]">
                               <span className="flex items-end gap-0.5 h-3" aria-hidden="true">
-                                <span className="w-0.5 h-2 bg-[#14532D] rounded-full animate-bounce" />
-                                <span className="w-0.5 h-3 bg-[#92400E] rounded-full animate-pulse" />
-                                <span className="w-0.5 h-1.5 bg-[#14532D] rounded-full animate-bounce" />
+                                <span className="w-0.5 h-2 bg-[var(--accent-emerald)] rounded-full animate-bounce" />
+                                <span className="w-0.5 h-3 bg-[var(--accent-gold)] rounded-full animate-pulse" />
+                                <span className="w-0.5 h-1.5 bg-[var(--accent-emerald)] rounded-full animate-bounce" />
                               </span>
                               <span>Sedang Dibaca</span>
                             </span>
@@ -502,8 +502,8 @@ export function FullQuranReader({
                             }
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                               isPlaying
-                                ? "bg-[#14532D] text-white"
-                                : "border border-[#DDD5C7] bg-white text-[#57534E] hover:bg-[#EFECE3]"
+                                ? "bg-[var(--accent-emerald)] text-white"
+                                : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                             }`}
                           >
                             {isPlaying ? (
@@ -519,8 +519,8 @@ export function FullQuranReader({
                             onClick={() => toggleBookmark(activeSurah.nomor, ayat.nomorAyat)}
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                               isBookmarked
-                                ? "bg-[#92400E] text-white"
-                                : "border border-[#DDD5C7] bg-white text-[#57534E] hover:bg-[#EFECE3]"
+                                ? "bg-[var(--accent-gold)] text-white"
+                                : "border border-[var(--border-soft)] bg-[var(--bg-paper)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                             }`}
                           >
                             <Bookmark className="h-3 w-3" />
@@ -537,7 +537,7 @@ export function FullQuranReader({
                                 sourceRef: `QS. ${activeSurah.namaLatin} : ${ayat.nomorAyat}`,
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#1C1917] px-2.5 py-1 text-[11px] font-semibold text-[#FCF9F2] transition-colors hover:bg-[#292524]"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-gold)] px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
                           >
                             <PenTool className="h-3 w-3" />
                             <span>Latih Tulis</span>

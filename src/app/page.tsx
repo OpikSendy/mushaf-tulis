@@ -505,7 +505,10 @@ export default function MushafTulisPage() {
             zenMode={zenMode}
           />
         ) : mode === "WRITING" ? (
-          <ArabicWritingStudio externalTarget={writingTarget} />
+          <ArabicWritingStudio
+            externalTarget={writingTarget}
+            atmosphere={atmosphere}
+          />
         ) : (
           <SholatKiblatStudio atmosphere={atmosphere} zenMode={zenMode} />
         )}
