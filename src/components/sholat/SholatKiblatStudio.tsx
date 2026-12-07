@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   BookOpenText,
@@ -11,10 +11,13 @@ import {
   Play,
   RotateCcw,
   User,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import type { ReadingAtmosphere } from "@/app/page";
 import { DEFAULT_QIBLA_CITY } from "@/data/indonesianCities";
 import { PRAYER_STAGES } from "@/data/prayerStages";
+import { playPrayerStageAudio, type PrayerAudioHandle } from "@/lib/prayerAudio";
 import { computeQiblaInfo } from "@/lib/qibla";
 import type { CameraViewPreset, PrayerGender } from "@/types/prayer";
 import { PrayerStageGuidePanel } from "./PrayerStageGuidePanel";
@@ -60,6 +63,8 @@ export function SholatKiblatStudio({
   const [gender, setGender] = useState<PrayerGender>("male");
   const [stageIndex, setStageIndex] = useState<number>(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const audioHandleRef = useRef<PrayerAudioHandle | null>(null);
   const [cameraPreset, setCameraPreset] =
     useState<CameraViewPreset>("three-quarter");
   const [resetSignal, setResetSignal] = useState<number>(0);
@@ -79,19 +84,21 @@ export function SholatKiblatStudio({
   const totalStages = PRAYER_STAGES.length;
   const currentStage = PRAYER_STAGES[stageIndex] ?? PRAYER_STAGES[0];
 
-  // Auto-play 1 rakaat state machine driven by stage durationSec
+  // Auto-play 1 rakaat state machine: synchronized with Murottal/Arabic recitation when soundEnabled
   useEffect(() => {
+    if (audioHandleRef.current) {
+      audioHandleRef.current.stop();
+      audioHandleRef.current = null;
+    }
+
     if (!isAutoPlaying) {
       return;
     }
 
     const active = PRAYER_STAGES[stageIndex];
-    const delayMs = Math.max(
-      500,
-      Math.round((active?.durationSec ?? 4) * 1000)
-    );
+    if (!active) return;
 
-    const timerId = window.setTimeout(() => {
+    const advanceToNext = () => {
       if (stageIndex >= PRAYER_STAGES.length - 1) {
         setIsAutoPlaying(false);
       } else {
@@ -99,12 +106,32 @@ export function SholatKiblatStudio({
           Math.min(PRAYER_STAGES.length - 1, prev + 1)
         );
       }
-    }, delayMs);
+    };
+
+    if (soundEnabled) {
+      const handle = playPrayerStageAudio(
+        active.id,
+        active.arabicText,
+        active.durationSec,
+        advanceToNext,
+      );
+      audioHandleRef.current = handle;
+      return () => {
+        handle.stop();
+        audioHandleRef.current = null;
+      };
+    }
+
+    const delayMs = Math.max(
+      500,
+      Math.round((active.durationSec ?? 4) * 1000)
+    );
+    const timerId = window.setTimeout(advanceToNext, delayMs);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [isAutoPlaying, stageIndex]);
+  }, [isAutoPlaying, stageIndex, soundEnabled]);
 
   const handleSelectCameraPreset = useCallback((preset: CameraViewPreset) => {
     setCameraPreset(preset);
@@ -358,6 +385,26 @@ export function SholatKiblatStudio({
                 >
                   <span>Next</span>
                   <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="sound-toggle-btn"
+                  onClick={() => setSoundEnabled((v) => !v)}
+                  aria-pressed={soundEnabled}
+                  title={soundEnabled ? "Suara Murottal & Bacaan Aktif" : "Mode Bisu (Tanpa Suara)"}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    soundEnabled
+                      ? "border-[var(--border-ornament)] bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]"
+                      : "border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">{soundEnabled ? "Suara" : "Bisu"}</span>
                 </button>
               </div>
 
