@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#F7F3EA" />
+  <!-- Rub el Hizb octagonal frame -->
+  <rect x="13" y="13" width="38" height="38" rx="4" stroke="#CBB793" stroke-width="2.2" />
+  <rect x="13" y="13" width="38" height="38" rx="4" transform="rotate(45 32 32)" stroke="#215E3C" stroke-width="2" stroke-opacity="0.85" />
+  <!-- Open Mushaf pages -->
+  <path d="M18 25.5C22.5 24 28 24.5 32 27.5C36 24.5 41.5 24 46 25.5V41.5C41.5 40 36 40.5 32 43.5C28 40.5 22.5 40 18 41.5V25.5Z" fill="#FCF9F2" stroke="#215E3C" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M32 27.5V43.5" stroke="#215E3C" stroke-width="2" stroke-linecap="round" />
+  <!-- Qalam Nib accent -->
+  <path d="M32 16L35.2 21.5L32 25L28.8 21.5L32 16Z" fill="#9A5B1D" />
+</svg>

@@ -9,6 +9,22 @@ export interface WritingEvaluationResult {
   overlayDataUrl: string | null;
 }
 
+/**
+ * Splits long Qur'anic verses into balanced 5-6 word chunks so each tracing
+ * session fits cleanly on a single large line without clipping or crowding.
+ */
+export function splitArabicVerseIntoChunks(text: string, maxWords = 6): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords + 1) {
+    return [words.join(" ")];
+  }
+  const chunks: string[] = [];
+  for (let i = 0; i < words.length; i += maxWords) {
+    chunks.push(words.slice(i, i + maxWords).join(" "));
+  }
+  return chunks;
+}
+
 function dilateMask(src: Uint8Array, w: number, h: number, radius: number): Uint8Array {
   const out = new Uint8Array(w * h);
   const r2 = radius * radius;
@@ -56,13 +72,13 @@ function getBoundingBox(mask: Uint8Array, w: number, h: number) {
 export function evaluateArabicWriting(
   sourceCanvas: HTMLCanvasElement,
   targetArabicText: string,
-  mode: "TRACE" | "FREE",
+  guideFontPx = 64,
+  guideFontFamily = '"Scheherazade New", serif',
 ): WritingEvaluationResult {
   const w = 360;
-  const aspect = sourceCanvas.height > 0 && sourceCanvas.width > 0
-    ? sourceCanvas.height / sourceCanvas.width
-    : 0.52;
-  const h = Math.max(150, Math.round(w * aspect));
+  const clientW = sourceCanvas.clientWidth || sourceCanvas.width || 900;
+  const clientH = sourceCanvas.clientHeight || sourceCanvas.height || 460;
+  const h = Math.max(150, Math.round((clientH / clientW) * w));
 
   // 1. Downsample user strokes into binary mask
   const userCanvas = document.createElement("canvas");
@@ -102,7 +118,7 @@ export function evaluateArabicWriting(
     };
   }
 
-  // 2. Render reference Arabic mask
+  // 2. Render 1:1 scaled reference Arabic mask matching DOM guide font & size
   const refCanvas = document.createElement("canvas");
   refCanvas.width = w;
   refCanvas.height = h;
@@ -120,41 +136,20 @@ export function evaluateArabicWriting(
     };
   }
 
-  const fontSize = targetArabicText.length > 22 ? 24 : targetArabicText.length > 8 ? 30 : 42;
-  rCtx.font = `${fontSize}px Amiri, serif`;
+  const scaledFontPx = Math.max(18, guideFontPx * (w / clientW));
+  rCtx.font = `${scaledFontPx}px ${guideFontFamily}`;
   rCtx.fillStyle = "#000000";
   rCtx.textAlign = "center";
   rCtx.textBaseline = "middle";
   rCtx.direction = "rtl";
-  rCtx.fillText(targetArabicText, w / 2, h / 2, w - 32);
+  rCtx.fillText(targetArabicText, w / 2, h / 2, w - 24);
 
-  let rPixels = rCtx.getImageData(0, 0, w, h).data;
-  let refMask = new Uint8Array(w * h);
+  const rPixels = rCtx.getImageData(0, 0, w, h).data;
+  const refMask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     if (rPixels[i * 4 + 3] > 25) refMask[i] = 1;
   }
-  let rBox = getBoundingBox(refMask, w, h);
-
-  // In FREE mode, auto-align reference bounding box to user's drawn bounding box
-  if (mode === "FREE" && rBox.count > 0 && uBox.maxX > uBox.minX && uBox.maxY > uBox.minY) {
-    const alignedCanvas = document.createElement("canvas");
-    alignedCanvas.width = w;
-    alignedCanvas.height = h;
-    const aCtx = alignedCanvas.getContext("2d");
-    if (aCtx) {
-      const rw = Math.max(1, rBox.maxX - rBox.minX);
-      const rh = Math.max(1, rBox.maxY - rBox.minY);
-      const uw = Math.max(1, uBox.maxX - uBox.minX);
-      const uh = Math.max(1, uBox.maxY - uBox.minY);
-      aCtx.drawImage(refCanvas, rBox.minX, rBox.minY, rw, rh, uBox.minX, uBox.minY, uw, uh);
-      rPixels = aCtx.getImageData(0, 0, w, h).data;
-      refMask = new Uint8Array(w * h);
-      for (let i = 0; i < w * h; i++) {
-        if (rPixels[i * 4 + 3] > 25) refMask[i] = 1;
-      }
-      rBox = getBoundingBox(refMask, w, h);
-    }
-  }
+  const rBox = getBoundingBox(refMask, w, h);
 
   if (rBox.count === 0) {
     return {
@@ -164,13 +159,13 @@ export function evaluateArabicWriting(
       coverageScore: 70,
       zoneScore: 70,
       gradeLabel: "Tersimpan",
-      feedback: ["Tulisan bebas tercatat. Pilih ayat atau huruf target jika ingin koreksi presisi."],
+      feedback: ["Tulisan tercatat."],
       overlayDataUrl: null,
     };
   }
 
   // 3. Corridor tolerance dilation
-  const tolRadius = mode === "TRACE" ? 7 : 10;
+  const tolRadius = 7;
   const refCorridor = dilateMask(refMask, w, h, tolRadius);
   const userReach = dilateMask(userMask, w, h, tolRadius);
 
@@ -186,7 +181,7 @@ export function evaluateArabicWriting(
   const precisionScore = Math.round((userInCorridor / Math.max(1, uBox.count)) * 100);
   const coverageScore = Math.round((refCovered / Math.max(1, rBox.count)) * 100);
 
-  // 4. 3-Zone Band Analysis (Upper: dots/fathah, Body: baseline strokes, Lower: kasrah/tails)
+  // 4. 3-Zone Band Analysis
   const boxH = Math.max(1, rBox.maxY - rBox.minY);
   const upperEnd = rBox.minY + boxH * 0.3;
   const lowerStart = rBox.minY + boxH * 0.72;
@@ -214,7 +209,7 @@ export function evaluateArabicWriting(
     Math.round(precisionScore * 0.42 + coverageScore * 0.4 + zoneScore * 0.18),
   );
 
-  // 5. Generate Visual Feedback Overlay
+  // 5. Generate 1:1 Visual Feedback Overlay
   const ovCanvas = document.createElement("canvas");
   ovCanvas.width = w;
   ovCanvas.height = h;
@@ -226,19 +221,16 @@ export function evaluateArabicWriting(
     for (let i = 0; i < w * h; i++) {
       const p = i * 4;
       if (userMask[i] && refCorridor[i]) {
-        // Green: accurate stroke
         out[p] = 20;
         out[p + 1] = 83;
         out[p + 2] = 45;
         out[p + 3] = 85;
       } else if (refMask[i] && !userReach[i]) {
-        // Red: missed letter / dot / harakat
         out[p] = 185;
         out[p + 1] = 28;
         out[p + 2] = 28;
         out[p + 3] = 120;
       } else if (userMask[i] && !refCorridor[i]) {
-        // Amber: stroke outside corridor
         out[p] = 217;
         out[p + 1] = 119;
         out[p + 2] = 6;
@@ -249,7 +241,6 @@ export function evaluateArabicWriting(
     overlayDataUrl = ovCanvas.toDataURL("image/png");
   }
 
-  // 6. Actionable Indonesian Feedback
   const feedback: string[] = [];
   if (upperCov < 0.6 && zoneRef[0] > 12) {
     feedback.push("Zona atas (titik atas / fathah / dhammah) masih ada yang terlewat — perhatikan sorotan merah.");

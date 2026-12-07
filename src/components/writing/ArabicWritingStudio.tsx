@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eraser,
   Eye,
@@ -17,7 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { HIJAIYAH_LETTERS, STARTER_WRITING_VERSES } from "@/data/hijaiyah";
-import { evaluateArabicWriting, WritingEvaluationResult } from "@/lib/writingEvaluator";
+import {
+  evaluateArabicWriting,
+  splitArabicVerseIntoChunks,
+  WritingEvaluationResult,
+} from "@/lib/writingEvaluator";
 import { SavedWritingNote, WritingTarget } from "@/types/quran";
 
 export interface ArabicWritingStudioProps {
@@ -44,18 +50,26 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   const [historyTick, setHistoryTick] = useState<number>(0);
   const [evaluation, setEvaluation] = useState<WritingEvaluationResult | null>(null);
   const [showOverlay, setShowOverlay] = useState<boolean>(true);
+  const [chunkIndex, setChunkIndex] = useState<number>(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const guideTextRef = useRef<HTMLParagraphElement | null>(null);
   const isDrawingRef = useRef<boolean>(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const undoStackRef = useRef<ImageData[]>([]);
   const redoStackRef = useRef<ImageData[]>([]);
 
-  // Sync external verse sent from Full Al-Qur'an reader
+  const chunks = splitArabicVerseIntoChunks(activeTarget.arabicText, 6);
+  const safeChunkIndex = Math.min(chunkIndex, Math.max(0, chunks.length - 1));
+  const currentArabicChunk = chunks[safeChunkIndex] ?? activeTarget.arabicText;
+
+  // Sync external verse sent from Full Al-Qur'an / Mushaf reader
   useEffect(() => {
     if (externalTarget) {
       setActiveTarget(externalTarget);
+      setChunkIndex(0);
+      setEvaluation(null);
     }
   }, [externalTarget]);
 
@@ -163,7 +177,20 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
   const handleEvaluate = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const result = evaluateArabicWriting(canvas, activeTarget.arabicText, "TRACE");
+    let guideFontPx = 64;
+    let guideFontFamily = '"Scheherazade New", serif';
+    if (guideTextRef.current) {
+      const style = window.getComputedStyle(guideTextRef.current);
+      const parsed = parseFloat(style.fontSize);
+      if (!Number.isNaN(parsed) && parsed > 0) guideFontPx = parsed;
+      if (style.fontFamily) guideFontFamily = style.fontFamily;
+    }
+    const result = evaluateArabicWriting(
+      canvas,
+      currentArabicChunk,
+      guideFontPx,
+      guideFontFamily,
+    );
     setEvaluation(result);
     setShowOverlay(true);
   };
@@ -571,12 +598,45 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
           {/* Target Context Header */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DA] bg-[#FAF6EC] px-4 py-2">
-            <div>
-              <span className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
-                Tracing · {activeTarget.label}
-              </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] font-bold tracking-wider text-[#14532D] uppercase">
+                  Tracing · {activeTarget.label}
+                </span>
+                {chunks.length > 1 && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[#DDD5C7] bg-white px-1.5 py-0.5">
+                    <button
+                      type="button"
+                      disabled={safeChunkIndex <= 0}
+                      onClick={() => {
+                        setChunkIndex((i) => Math.max(0, i - 1));
+                        handleClear();
+                      }}
+                      className="rounded p-0.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-35"
+                      title="Penggalan Sebelumnya"
+                    >
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                    <span className="font-mono text-[10px] font-semibold text-[#1C1917]">
+                      Bagian {safeChunkIndex + 1}/{chunks.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeChunkIndex >= chunks.length - 1}
+                      onClick={() => {
+                        setChunkIndex((i) => Math.min(chunks.length - 1, i + 1));
+                        handleClear();
+                      }}
+                      className="rounded p-0.5 text-[#57534E] hover:bg-[#EFECE3] disabled:opacity-35"
+                      title="Penggalan Berikutnya"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
               {activeTarget.translation && (
-                <p className="text-xs text-[#57534E]">{activeTarget.translation}</p>
+                <p className="mt-0.5 line-clamp-1 text-xs text-[#57534E]">{activeTarget.translation}</p>
               )}
             </div>
             <div className="flex items-center gap-2">
@@ -608,14 +668,15 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               </div>
             )}
 
-            {/* Tracing Arabic Guide Overlay */}
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8">
+            {/* Single-Line Tracing Arabic Guide Overlay */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
               <p
+                ref={guideTextRef}
                 dir="rtl"
-                className="font-arabic text-center text-5xl leading-[1.9] text-[#1C1917] select-none sm:text-6xl md:text-7xl"
+                className="font-arabic whitespace-nowrap text-center text-4xl leading-normal text-[#1C1917] select-none sm:text-5xl md:text-6xl"
                 style={{ opacity: guideOpacity }}
               >
-                {activeTarget.arabicText}
+                {currentArabicChunk}
               </p>
             </div>
 
@@ -637,86 +698,86 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               onPointerLeave={handlePointerUp}
               className="relative z-20 h-full w-full cursor-crosshair touch-none"
             />
-          </div>
-        </div>
 
-        {/* Lapisan 1 Offline Evaluation Card */}
-        {evaluation && (
-          <div className="rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] p-3.5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#14532D] font-mono text-sm font-bold text-white">
-                  {evaluation.isEmpty ? "—" : evaluation.overallScore}
-                </div>
-                <div>
+            {/* Floating Lapisan 1 Evaluation Card (Never resizes canvas!) */}
+            {evaluation && (
+              <div className="absolute right-3 bottom-3 left-3 z-30 rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2]/95 p-3 shadow-lg backdrop-blur-md">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#215E3C] font-mono text-sm font-bold text-white">
+                      {evaluation.isEmpty ? "—" : evaluation.overallScore}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#215E3C]" />
+                        <span className="text-xs font-bold text-[#1C1917]">
+                          {evaluation.gradeLabel}
+                        </span>
+                      </div>
+                      <p className="font-mono text-[10px] text-[#78716C]">
+                        Lapisan 1 Offline · Hijau = Tepat · Merah = Terlewat
+                      </p>
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#14532D]" />
-                    <span className="text-xs font-bold text-[#1C1917]">
-                      {evaluation.gradeLabel}
-                    </span>
+                    {evaluation.overlayDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setShowOverlay((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                          showOverlay
+                            ? "bg-[#215E3C] text-white"
+                            : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                        }`}
+                      >
+                        <Eye className="h-3 w-3" />
+                        <span>{showOverlay ? "Sembunyikan Sorotan" : "Tampilkan Sorotan"}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEvaluation(null)}
+                      aria-label="Tutup hasil evaluasi"
+                      className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <p className="font-mono text-[10px] text-[#78716C]">
-                    Lapisan 1 Offline Analyzer · Hijau = Tepat · Merah = Terlewat
-                  </p>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2">
-                {evaluation.overlayDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setShowOverlay((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                      showOverlay
-                        ? "bg-[#14532D] text-white"
-                        : "border border-[#DDD5C7] bg-white text-[#57534E]"
-                    }`}
-                  >
-                    <Eye className="h-3 w-3" />
-                    <span>{showOverlay ? "Sembunyikan Sorotan" : "Tampilkan Sorotan"}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEvaluation(null)}
-                  aria-label="Tutup hasil evaluasi"
-                  className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {!evaluation.isEmpty && (
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {[
-                  { label: "Ketepatan Jalur", val: evaluation.precisionScore },
-                  { label: "Kelengkapan", val: evaluation.coverageScore },
-                  { label: "Keseimbangan Zona", val: evaluation.zoneScore },
-                ].map((m) => (
-                  <div key={m.label} className="rounded-xl border border-[#EAE3D5] bg-[#FAF6EC] px-2.5 py-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#57534E]">
-                      <span>{m.label}</span>
-                      <span className="font-mono text-[#1C1917]">{m.val}%</span>
-                    </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E5DEC9]">
-                      <div
-                        className="h-full rounded-full bg-[#14532D]"
-                        style={{ width: `${m.val}%` }}
-                      />
-                    </div>
+                {!evaluation.isEmpty && (
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    {[
+                      { label: "Ketepatan Jalur", val: evaluation.precisionScore },
+                      { label: "Kelengkapan", val: evaluation.coverageScore },
+                      { label: "Keseimbangan Zona", val: evaluation.zoneScore },
+                    ].map((m) => (
+                      <div key={m.label} className="rounded-xl border border-[#EAE3D5] bg-[#FAF6EC] px-2.5 py-1">
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-[#57534E]">
+                          <span>{m.label}</span>
+                          <span className="font-mono text-[#1C1917]">{m.val}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E5DEC9]">
+                          <div
+                            className="h-full rounded-full bg-[#215E3C]"
+                            style={{ width: `${m.val}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+
+                <ul className="mt-2 space-y-0.5 text-[11px] text-[#44403C]">
+                  {evaluation.feedback.map((msg, i) => (
+                    <li key={i}>• {msg}</li>
+                  ))}
+                </ul>
               </div>
             )}
-
-            <ul className="mt-2.5 space-y-1 text-xs text-[#44403C]">
-              {evaluation.feedback.map((msg, i) => (
-                <li key={i}>• {msg}</li>
-              ))}
-            </ul>
           </div>
-        )}
+        </div>
 
         {/* Saved Handwriting Notes Strip */}
         {savedNotes.length > 0 && (

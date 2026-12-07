@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
+import { MushafBrandIcon } from "@/components/ui/MushafBrandIcon";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
 import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
 
@@ -248,30 +249,103 @@ export default function MushafTulisPage() {
       data-atmosphere={atmosphere}
       className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-500 ease-out lg:h-screen lg:overflow-hidden"
     >
-      {/* Slim Soft Header (Hidden smoothly in Mode Tenang) */}
+      {/* Balanced 3-Zone Soft Header (Hidden smoothly in Mode Tenang) */}
       {!zenMode && (
         <header className="shrink-0 border-b border-[var(--border-soft)] bg-[var(--bg-paper)]/90 px-4 py-2 backdrop-blur-md transition-colors duration-500 sm:px-6">
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)]">
-                <BookOpen className="h-4 w-4 text-[var(--accent-emerald)]" />
+          <div className="mx-auto grid max-w-[1680px] grid-cols-1 items-center gap-2.5 lg:grid-cols-3">
+            {/* Left: Custom Brand Icon + Title */}
+            <div className="flex items-center justify-between gap-3 lg:justify-start">
+              <div className="flex items-center gap-2.5">
+                <MushafBrandIcon className="h-9 w-9 shrink-0" />
+                <div>
+                  <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
+                    Mushaf &amp; Tulis
+                  </h1>
+                  <p className="hidden font-mono text-[10px] text-[var(--text-muted)] sm:block">
+                    Sanctuary Edition
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
-                  Mushaf &amp; Tulis
-                </h1>
-                <span className="hidden rounded-full border border-[var(--border-soft)] bg-[var(--bg-muted)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-gold)] sm:inline">
-                  Sanctuary Edition
-                </span>
+
+              {/* Mobile-only compact controls */}
+              <div className="flex items-center gap-1.5 lg:hidden">
+                {[
+                  { id: "warm" as const, icon: Sun },
+                  { id: "sepia" as const, icon: Sunset },
+                  { id: "night" as const, icon: Moon },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active = atmosphere === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleChangeAtmosphere(item.id)}
+                      className={`rounded-lg p-1.5 ${
+                        active
+                          ? "bg-[var(--bg-muted)] text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Persistent Murottal Mini-Bar */}
+            {/* Center: Airy Segmented Pill Tab Bar */}
+            <nav
+              aria-label="Mode Belajar"
+              className="mx-auto flex w-full max-w-md items-center justify-center gap-1 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-muted)]/90 p-1 shadow-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setMode("MUSHAF")}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "MUSHAF"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-gold)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                <span>Mushaf Buku</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("QURAN")}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "QURAN"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>114 Surah</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZenMode(false);
+                  setMode("WRITING");
+                }}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "WRITING"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                <span>Nulis Sendiri</span>
+              </button>
+            </nav>
+
+            {/* Right: Persistent Murottal Mini-Player + Atmosphere + Mode Tenang */}
+            <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
               {activeTrack && (
                 <div className="flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)] px-2.5 py-1 text-xs text-[var(--accent-emerald)] transition-all duration-300">
                   <Volume2 className={`h-3.5 w-3.5 shrink-0 ${isAudioPlaying ? "animate-pulse" : ""}`} />
-                  <span className="max-w-[150px] truncate font-semibold">{activeTrack.title}</span>
+                  <span className="max-w-[130px] truncate font-semibold">{activeTrack.title}</span>
                   {activeQueueSurahNo !== null && (
                     <button
                       type="button"
@@ -302,10 +376,10 @@ export default function MushafTulisPage() {
                 </div>
               )}
 
-              {/* 3 Soft Reading Atmospheres */}
+              {/* Compact 3 Soft Reading Atmospheres */}
               <div
                 aria-label="Suasana Kertas"
-                className="flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-0.5"
+                className="hidden items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-0.5 lg:flex"
               >
                 {[
                   { id: "warm" as const, label: "Hangat", icon: Sun },
@@ -326,8 +400,7 @@ export default function MushafTulisPage() {
                           : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      <Icon className="h-3 w-3" />
-                      <span className="hidden md:inline">{item.label}</span>
+                      <Icon className="h-3.5 w-3.5" />
                     </button>
                   );
                 })}
@@ -339,58 +412,12 @@ export default function MushafTulisPage() {
                   type="button"
                   onClick={() => setZenMode(true)}
                   title="Mode Tenang — sembunyikan bar untuk baca khusyuk"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-all duration-300 hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-all duration-300 hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
                 >
                   <Maximize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
-                  <span className="hidden sm:inline">Mode Tenang</span>
+                  <span className="hidden xl:inline">Mode Tenang</span>
                 </button>
               )}
-
-              {/* Soft 3-Mode Switcher */}
-              <nav
-                aria-label="Mode Belajar"
-                className="flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => setMode("MUSHAF")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
-                    mode === "MUSHAF"
-                      ? "bg-[var(--accent-gold)] text-white shadow-xs"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
-                  }`}
-                >
-                  <BookMarked className="h-3.5 w-3.5" />
-                  <span>Mushaf Buku</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("QURAN")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
-                    mode === "QURAN"
-                      ? "bg-[var(--accent-emerald)] text-white shadow-xs"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
-                  }`}
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span>114 Surah</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setZenMode(false);
-                    setMode("WRITING");
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-300 ${
-                    mode === "WRITING"
-                      ? "bg-[var(--accent-emerald)] text-white shadow-xs"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-paper)]/60"
-                  }`}
-                >
-                  <PenTool className="h-3.5 w-3.5" />
-                  <span>Nulis Sendiri</span>
-                </button>
-              </nav>
             </div>
           </div>
         </header>
