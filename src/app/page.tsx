@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import { BookMarked, BookOpen, PenTool } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { BookMarked, BookOpen, Pause, PenTool, Play, Volume2, X } from "lucide-react";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
-import { WritingTarget } from "@/types/quran";
+import { AudioTrack, WritingTarget } from "@/types/quran";
 
 type StudioMode = "MUSHAF" | "QURAN" | "WRITING";
 
@@ -13,86 +13,169 @@ export default function MushafTulisPage() {
   const [mode, setMode] = useState<StudioMode>("MUSHAF");
   const [writingTarget, setWritingTarget] = useState<WritingTarget | null>(null);
 
+  // Persistent Global Murottal Player (stays playing across all modes)
+  const [activeTrack, setActiveTrack] = useState<AudioTrack | null>(null);
+  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleToggleAudio = useCallback(
+    (track: AudioTrack) => {
+      if (activeTrack?.key === track.key && audioRef.current) {
+        if (isAudioPlaying) {
+          audioRef.current.pause();
+          setIsAudioPlaying(false);
+        } else {
+          audioRef.current.play().catch(() => setIsAudioPlaying(false));
+          setIsAudioPlaying(true);
+        }
+        return;
+      }
+
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      const audio = new Audio(track.url);
+      audioRef.current = audio;
+      setActiveTrack(track);
+      setIsAudioPlaying(true);
+      audio.onended = () => setIsAudioPlaying(false);
+      audio.onerror = () => setIsAudioPlaying(false);
+      audio.play().catch(() => setIsAudioPlaying(false));
+    },
+    [activeTrack?.key, isAudioPlaying],
+  );
+
+  const handleStopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setActiveTrack(null);
+    setIsAudioPlaying(false);
+  }, []);
+
   const handleSendToWriting = (target: WritingTarget) => {
     setWritingTarget(target);
     setMode("WRITING");
   };
 
+  const activeAudioKey = isAudioPlaying ? activeTrack?.key ?? null : null;
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F3EA] text-[#1C1917] lg:h-screen lg:overflow-hidden">
-      {/* Slim Header & Mode Switcher */}
-      <header className="shrink-0 border-b border-[#DFD7C8] bg-[#FCF9F2]/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
-        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3">
+      {/* Slim Header, Persistent Murottal Mini-Player & Mode Switcher */}
+      <header className="shrink-0 border-b border-[#DFD7C8] bg-[#FCF9F2]/95 px-4 py-2 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#14532D]/25 bg-[#E8F0EA]">
-              <BookOpen className="h-4.5 w-4.5 text-[#14532D]" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#14532D]/25 bg-[#E8F0EA]">
+              <BookOpen className="h-4 w-4 text-[#14532D]" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-[#1C1917] sm:text-lg">
+                <h1 className="text-base font-bold tracking-tight text-[#1C1917]">
                   Mushaf &amp; Tulis
                 </h1>
-                <span className="rounded-full border border-[#D8CEBE] bg-[#F2ECE0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#92400E]">
+                <span className="hidden rounded-full border border-[#D8CEBE] bg-[#F2ECE0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#92400E] sm:inline">
                   Al-Qur&apos;an + Khat Studio
                 </span>
               </div>
-              <p className="text-[11px] text-[#78716C]">
-                Belajar 114 Surah Lengkap, Mode Hafalan &amp; Kanvas Menulis Arab Mandiri
-              </p>
             </div>
           </div>
 
-          {/* Primary 3-Mode Switcher */}
-          <nav
-            aria-label="Mode Belajar"
-            className="flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-[#EFECE3] p-1"
-          >
-            <button
-              type="button"
-              onClick={() => setMode("MUSHAF")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                mode === "MUSHAF"
-                  ? "bg-[#92400E] text-white shadow-xs"
-                  : "text-[#57534E] hover:bg-[#E4DFD3]"
-              }`}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Persistent Murottal Mini-Bar (visible across ALL modes while active) */}
+            {activeTrack && (
+              <div className="flex items-center gap-2 rounded-xl border border-[#14532D]/30 bg-[#E8F0EA] px-2.5 py-1 text-xs text-[#14532D]">
+                <Volume2 className={`h-3.5 w-3.5 shrink-0 ${isAudioPlaying ? "animate-pulse" : ""}`} />
+                <span className="max-w-[160px] truncate font-semibold">{activeTrack.title}</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleAudio(activeTrack)}
+                  aria-label={isAudioPlaying ? "Jeda Murottal" : "Putar Murottal"}
+                  className="rounded-md bg-[#14532D] p-1 text-white hover:bg-[#166534]"
+                >
+                  {isAudioPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStopAudio}
+                  aria-label="Hentikan Murottal"
+                  className="rounded-md p-0.5 text-[#14532D]/70 hover:bg-[#D5E4DA] hover:text-[#14532D]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Primary 3-Mode Switcher */}
+            <nav
+              aria-label="Mode Belajar"
+              className="flex items-center gap-1 rounded-xl border border-[#DDD5C7] bg-[#EFECE3] p-1"
             >
-              <BookMarked className="h-3.5 w-3.5" />
-              <span>Mushaf Buku</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("QURAN")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                mode === "QURAN"
-                  ? "bg-[#14532D] text-white shadow-xs"
-                  : "text-[#57534E] hover:bg-[#E4DFD3]"
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>114 Surah</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("WRITING")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                mode === "WRITING"
-                  ? "bg-[#1C1917] text-[#FCF9F2] shadow-xs"
-                  : "text-[#57534E] hover:bg-[#E4DFD3]"
-              }`}
-            >
-              <PenTool className="h-3.5 w-3.5" />
-              <span>Nulis Sendiri</span>
-            </button>
-          </nav>
+              <button
+                type="button"
+                onClick={() => setMode("MUSHAF")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                  mode === "MUSHAF"
+                    ? "bg-[#92400E] text-white shadow-xs"
+                    : "text-[#57534E] hover:bg-[#E4DFD3]"
+                }`}
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                <span>Mushaf Buku</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("QURAN")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                  mode === "QURAN"
+                    ? "bg-[#14532D] text-white shadow-xs"
+                    : "text-[#57534E] hover:bg-[#E4DFD3]"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>114 Surah</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("WRITING")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                  mode === "WRITING"
+                    ? "bg-[#1C1917] text-[#FCF9F2] shadow-xs"
+                    : "text-[#57534E] hover:bg-[#E4DFD3]"
+                }`}
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                <span>Nulis Sendiri</span>
+              </button>
+            </nav>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex flex-1 min-h-0 flex-col">
         {mode === "MUSHAF" ? (
-          <MushafBookView onSendToWriting={handleSendToWriting} />
+          <MushafBookView
+            onSendToWriting={handleSendToWriting}
+            activeAudioKey={activeAudioKey}
+            onToggleAudio={handleToggleAudio}
+          />
         ) : mode === "QURAN" ? (
-          <FullQuranReader onSendToWriting={handleSendToWriting} />
+          <FullQuranReader
+            onSendToWriting={handleSendToWriting}
+            activeAudioKey={activeAudioKey}
+            onToggleAudio={handleToggleAudio}
+          />
         ) : (
           <ArabicWritingStudio externalTarget={writingTarget} />
         )}

@@ -13,10 +13,12 @@ import {
   Search,
   Volume2,
 } from "lucide-react";
-import { AyatItem, SurahDetail, SurahSummary, WritingTarget } from "@/types/quran";
+import { AudioTrack, AyatItem, SurahDetail, SurahSummary, WritingTarget } from "@/types/quran";
 
 export interface FullQuranReaderProps {
   onSendToWriting: (target: WritingTarget) => void;
+  activeAudioKey: string | null;
+  onToggleAudio: (track: AudioTrack) => void;
 }
 
 const BOOKMARK_STORAGE_KEY = "mushaf-tulis-bookmarks-v1";
@@ -29,7 +31,11 @@ function toArabicIndic(num: number): string {
     .join("");
 }
 
-export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
+export function FullQuranReader({
+  onSendToWriting,
+  activeAudioKey,
+  onToggleAudio,
+}: FullQuranReaderProps) {
   const [surahList, setSurahList] = useState<SurahSummary[]>([]);
   const [listLoading, setListLoading] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -49,10 +55,8 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
   const [arabicSize, setArabicSize] = useState<"md" | "lg" | "xl">("lg");
 
   const [bookmarks, setBookmarks] = useState<string[]>([]);
-  const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
 
   const surahCacheRef = useRef<Map<number, SurahDetail>>(new Map());
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Load saved bookmarks
   useEffect(() => {
@@ -131,16 +135,6 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
     };
   }, [selectedSurahNo]);
 
-  // Stop audio on unmount
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, []);
-
   const filteredSurahs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return surahList.filter((s) => {
@@ -156,25 +150,6 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
       );
     });
   }, [surahList, searchQuery, revelationFilter]);
-
-  const toggleAudio = (key: string, url?: string) => {
-    if (!url) return;
-    if (playingAudioKey === key && audioRef.current) {
-      audioRef.current.pause();
-      setPlayingAudioKey(null);
-      return;
-    }
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    setPlayingAudioKey(key);
-    audio.onended = () => setPlayingAudioKey(null);
-    audio.onerror = () => setPlayingAudioKey(null);
-    audio.play().catch(() => setPlayingAudioKey(null));
-  };
 
   const toggleBookmark = (surahNo: number, ayatNo: number) => {
     const key = `${surahNo}:${ayatNo}`;
@@ -384,18 +359,26 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      toggleAudio(`surah-${activeSurah.nomor}`, activeSurah.audioFull["05"])
-                    }
+                    onClick={() => {
+                      const url = activeSurah.audioFull["05"];
+                      if (url) {
+                        onToggleAudio({
+                          key: `surah-${activeSurah.nomor}`,
+                          title: `Surah ${activeSurah.namaLatin}`,
+                          subtitle: "Misyari Rasyid Al-Afasy",
+                          url,
+                        });
+                      }
+                    }}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#166534]"
                   >
-                    {playingAudioKey === `surah-${activeSurah.nomor}` ? (
+                    {activeAudioKey === `surah-${activeSurah.nomor}` ? (
                       <Pause className="h-3.5 w-3.5" />
                     ) : (
                       <Volume2 className="h-3.5 w-3.5" />
                     )}
                     <span>
-                      {playingAudioKey === `surah-${activeSurah.nomor}`
+                      {activeAudioKey === `surah-${activeSurah.nomor}`
                         ? "Jeda Murottal Surah"
                         : "Putar Murottal Surah (Al-Afasy)"}
                     </span>
@@ -407,7 +390,7 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
               <div className="space-y-3.5">
                 {activeSurah.ayat.map((ayat: AyatItem) => {
                   const audioKey = `${activeSurah.nomor}:${ayat.nomorAyat}`;
-                  const isPlaying = playingAudioKey === audioKey;
+                  const isPlaying = activeAudioKey === audioKey;
                   const isBookmarked = bookmarks.includes(audioKey);
                   const isRevealed = !hafalanMode || Boolean(revealedAyat[ayat.nomorAyat]);
 
@@ -424,7 +407,17 @@ export function FullQuranReader({ onSendToWriting }: FullQuranReaderProps) {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => toggleAudio(audioKey, ayat.audio["05"])}
+                            onClick={() => {
+                              const url = ayat.audio["05"];
+                              if (url) {
+                                onToggleAudio({
+                                  key: audioKey,
+                                  title: `QS ${activeSurah.namaLatin} : ${ayat.nomorAyat}`,
+                                  subtitle: "Misyari Rasyid Al-Afasy",
+                                  url,
+                                });
+                              }
+                            }}
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                               isPlaying
                                 ? "bg-[#14532D] text-white"

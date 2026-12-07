@@ -56,3 +56,10 @@ export interface MushafPageData {
   surahNames: string[];
   ayahs: MushafPageAyah[];
 }
+
+export interface AudioTrack {
+  key: string;
+  title: string;
+  subtitle?: string;
+  url: string;
+}
