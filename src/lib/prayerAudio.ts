@@ -5,6 +5,7 @@ const AL_IKHLAS_AYAH_IDS = [6222, 6223, 6224, 6225];
 const TRANSITION_PAUSE_MS = 800;
 
 const LOCAL_STAGE_AUDIO: Partial<Record<PrayerStageId, string>> = {
+  "niat-berdiri": "/audio/sholat/niat.mp3",
   "takbiratul-ihram": "/audio/sholat/takbir.mp3",
   "doa-iftitah": "/audio/sholat/iftitah.mp3",
   rukuk: "/audio/sholat/rukuk.mp3",
@@ -92,14 +93,6 @@ export function playPrayerStageAudio(
   onComplete: () => void,
 ): PrayerAudioHandle {
   const fallbackMs = Math.max(1500, Math.round(fallbackDurationSec * 1000));
-
-  // Niat is silent in the heart, wait calmly before Takbiratul Ihram
-  if (stageId === "niat-berdiri") {
-    const timerId = globalThis.setTimeout(onComplete, Math.min(fallbackMs, 1800));
-    return {
-      stop: () => globalThis.clearTimeout(timerId),
-    };
-  }
 
   if (stageId === "bersedekap-alfatihah") {
     return playUrlSequence(
