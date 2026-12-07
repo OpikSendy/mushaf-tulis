@@ -102,7 +102,6 @@ async function fetchMushaf15LinePage(pageNo: number): Promise<MushafPageData> {
       }
     }
 
-    // Place Surah Header & Basmalah on their authentic Madinah lines before verse 1
     if (v.verse_number === 1 && v.words.length > 0) {
       const firstLine = v.words[0].line_number;
       if (surahNumber === 1 || surahNumber === 9) {
@@ -136,13 +135,88 @@ async function fetchMushaf15LinePage(pageNo: number): Promise<MushafPageData> {
   };
 }
 
+/**
+ * Group consecutive words in a line so each verse's final word stays tightly
+ * attached to its verse end rosette `﴿١﴾` (no awkward justify gap before marker).
+ */
+function renderLineInlineWords(
+  words: MushafWord[],
+  data: MushafPageData | null,
+  selectedVerseKey: string | null,
+  onSelectVerse: (meta: MushafVerseMeta) => void,
+  isOpeningSpread: boolean,
+) {
+  const nodes: React.ReactNode[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const next = words[i + 1];
+    const isEnd = w.charType === "end";
+    const nextIsEnd = next?.charType === "end";
+    const isSelected = selectedVerseKey === w.verseKey;
+
+    if (isEnd) continue; // Rendered attached to previous word below
+
+    const endMarker = nextIsEnd ? next : null;
+    if (endMarker) i++; // Skip next since we attach it here
+
+    nodes.push(
+      <React.Fragment key={w.id}>
+        <span
+          onClick={() => {
+            const meta = data?.versesByKey[w.verseKey];
+            if (meta) onSelectVerse(meta);
+          }}
+          className={`font-arabic cursor-pointer rounded px-[1px] transition-colors duration-200 ${
+            isOpeningSpread
+              ? "text-[24px] sm:text-[27px] xl:text-[29px]"
+              : "text-[21px] sm:text-[23px] xl:text-[25px]"
+          } ${
+            isSelected
+              ? "bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]"
+              : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+          }`}
+        >
+          {w.textUthmani}
+          {endMarker && (
+            <span className="whitespace-nowrap text-[0.78em] text-[var(--accent-gold)]">
+              {"\u00A0"}﴿{endMarker.textUthmani}﴾
+            </span>
+          )}
+        </span>{" "}
+      </React.Fragment>,
+    );
+  }
+
+  // Edge case: if a line starts directly with an `end` marker
+  if (words.length > 0 && words[0].charType === "end") {
+    const first = words[0];
+    nodes.unshift(
+      <span
+        key={first.id}
+        onClick={() => {
+          const meta = data?.versesByKey[first.verseKey];
+          if (meta) onSelectVerse(meta);
+        }}
+        className="font-arabic cursor-pointer text-[0.78em] text-[var(--accent-gold)]"
+      >
+        ﴿{first.textUthmani}﴾{" "}
+      </span>,
+    );
+  }
+
+  return nodes;
+}
+
 export function MushafBookView({
   onSendToWriting,
   activeAudioKey,
   onToggleAudio,
   zenMode = false,
 }: MushafBookViewProps) {
+  // Desktop 2-page spread uses rightPageNo (odd) + leftPageNo (rightPageNo + 1)
+  // Mobile 1-page comfort mode uses mobilePageNo (1..604)
   const [rightPageNo, setRightPageNo] = useState<number>(1);
+  const [mobilePageNo, setMobilePageNo] = useState<number>(1);
   const [ribbonPage, setRibbonPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>("1");
 
@@ -155,6 +229,7 @@ export function MushafBookView({
 
   const [selectedVerse, setSelectedVerse] = useState<MushafVerseMeta | null>(null);
   const cacheRef = useRef<Map<number, MushafPageData>>(new Map());
+  const touchStartXRef = useRef<number | null>(null);
 
   const leftPageNo = rightPageNo + 1;
 
@@ -168,7 +243,8 @@ export function MushafBookView({
           const oddStart = parsed % 2 === 0 ? parsed - 1 : parsed;
           setRibbonPage(parsed);
           setRightPageNo(oddStart);
-          setPageInput(String(oddStart));
+          setMobilePageNo(parsed);
+          setPageInput(String(parsed));
         }
       }
     } catch {
@@ -193,7 +269,7 @@ export function MushafBookView({
       .catch(() => {});
   }, []);
 
-  // Load 2-page spread + prefetch next spread
+  // Load current 2-page spread + prefetch next spread
   useEffect(() => {
     let cancelled = false;
     async function loadSpread() {
@@ -254,20 +330,29 @@ export function MushafBookView({
     const oddStart = clamped % 2 === 0 ? clamped - 1 : clamped;
     if (dir) {
       setFlipDirection(dir);
-      setTimeout(() => setFlipDirection(null), 200);
+      setTimeout(() => setFlipDirection(null), 220);
     }
     setRightPageNo(oddStart);
+    setMobilePageNo(clamped);
     setPageInput(String(clamped));
     setSelectedVerse(null);
   }, []);
 
-  const goNextSpread = useCallback(() => {
+  const goNextDesktop = useCallback(() => {
     if (rightPageNo < 603) goToPage(rightPageNo + 2, "next");
   }, [rightPageNo, goToPage]);
 
-  const goPrevSpread = useCallback(() => {
+  const goPrevDesktop = useCallback(() => {
     if (rightPageNo > 1) goToPage(rightPageNo - 2, "prev");
   }, [rightPageNo, goToPage]);
+
+  const goNextMobile = useCallback(() => {
+    if (mobilePageNo < 604) goToPage(mobilePageNo + 1, "next");
+  }, [mobilePageNo, goToPage]);
+
+  const goPrevMobile = useCallback(() => {
+    if (mobilePageNo > 1) goToPage(mobilePageNo - 1, "prev");
+  }, [mobilePageNo, goToPage]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -277,13 +362,13 @@ export function MushafBookView({
       ) {
         return;
       }
-      if (e.key === "ArrowLeft") goNextSpread();
-      if (e.key === "ArrowRight") goPrevSpread();
+      if (e.key === "ArrowLeft") goNextDesktop();
+      if (e.key === "ArrowRight") goPrevDesktop();
       if (e.key === "Escape") setSelectedVerse(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goNextSpread, goPrevSpread]);
+  }, [goNextDesktop, goPrevDesktop]);
 
   const toggleRibbon = (targetPage: number) => {
     setRibbonPage(targetPage);
@@ -296,8 +381,10 @@ export function MushafBookView({
 
   const selectedAudioKey = selectedVerse ? `mushaf-ayah-${selectedVerse.id}` : null;
   const isSelectedPlaying = Boolean(selectedAudioKey && activeAudioKey === selectedAudioKey);
+  const activeChapter = selectedVerse ? chapters[selectedVerse.surahNumber] : null;
 
-  const render15LinePage = (data: MushafPageData | null, side: "left" | "right") => {
+  // Desktop 15-Line Madinah Page Renderer (natural inline text-justify + tight end markers)
+  const renderDesktop15LinePage = (data: MushafPageData | null, side: "left" | "right") => {
     const pageNo = side === "right" ? rightPageNo : leftPageNo;
     const hasRibbon = ribbonPage === pageNo;
     const isOpeningSpread = pageNo === 1 || pageNo === 2;
@@ -313,7 +400,6 @@ export function MushafBookView({
             : "lg:rounded-l-xl"
         }`}
       >
-        {/* Spine Gutter Shadow */}
         <div
           className={`pointer-events-none absolute inset-y-0 w-6 ${
             side === "right"
@@ -322,7 +408,6 @@ export function MushafBookView({
           }`}
         />
 
-        {/* Emerald Ribbon Bookmark */}
         {hasRibbon && (
           <div
             title="Pita Pembatas Ngaji"
@@ -335,10 +420,9 @@ export function MushafBookView({
           </div>
         )}
 
-        {/* Double Ornamental Mushaf Border */}
         <div className="relative z-10 flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[var(--border-ornament)]/75 p-0.5">
-          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[var(--border-ornament)]/40 px-3 py-1.5 sm:px-4 sm:py-2">
-            {/* Compact Top Header */}
+          <div className="flex flex-1 min-h-0 flex-col justify-between rounded-md border border-[var(--border-ornament)]/40 px-4 py-1.5 sm:px-5 sm:py-2">
+            {/* Page Top Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-soft)] pb-1 text-xs text-[var(--text-secondary)]">
               <span className="font-mono text-[11px] font-semibold">
                 Juz {data?.juz ?? "—"}
@@ -356,18 +440,24 @@ export function MushafBookView({
                 }`}
               >
                 <Bookmark className="h-3 w-3" />
-                <span className="hidden sm:inline">{hasRibbon ? "Pita" : "Tandai"}</span>
+                <span>{hasRibbon ? "Pita" : "Tandai"}</span>
               </button>
             </div>
 
-            {/* 15-Line Authentic Madinah Grid (Top-Right to Bottom-Left) */}
+            {/* 15-Line Authentic Madinah Grid */}
             <div className="flex flex-1 min-h-0 flex-col justify-between overflow-hidden py-1">
               {loading && !data ? (
                 <div className="flex flex-1 items-center justify-center">
                   <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-emerald)]" />
                 </div>
               ) : (
-                <div className="grid flex-1 min-h-0 grid-rows-[repeat(15,minmax(0,1fr))]">
+                <div
+                  className={`grid flex-1 min-h-0 grid-rows-[repeat(15,minmax(0,1fr))] ${
+                    isOpeningSpread
+                      ? "mx-auto my-2 w-[90%] rounded-xl border border-[var(--border-ornament)]/45 bg-[var(--bg-card)]/40 px-4 py-2"
+                      : ""
+                  }`}
+                >
                   {Array.from({ length: 15 }, (_, idx) => {
                     const lineNo = idx + 1;
                     const bannerSurah = data?.surahBannersByLine[lineNo];
@@ -396,7 +486,7 @@ export function MushafBookView({
                           dir="rtl"
                           className="flex items-center justify-center"
                         >
-                          <span className="font-arabic text-[19px] leading-none text-[var(--text-primary)] sm:text-[22px]">
+                          <span className="font-arabic text-[20px] leading-none text-[var(--text-primary)] sm:text-[23px]">
                             بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                           </span>
                         </div>
@@ -410,37 +500,18 @@ export function MushafBookView({
                         key={`line-${lineNo}`}
                         dir="rtl"
                         className={`flex items-center ${
-                          shouldJustify ? "justify-between" : "justify-center gap-2"
+                          shouldJustify ? "text-justify [text-align-last:justify]" : "text-center justify-center"
                         }`}
                       >
-                        {words.map((w) => {
-                          const isSelected = selectedVerse?.verseKey === w.verseKey;
-                          const isEnd = w.charType === "end";
-                          return (
-                            <span
-                              key={w.id}
-                              onClick={() => {
-                                const meta = data?.versesByKey[w.verseKey];
-                                if (meta) setSelectedVerse(meta);
-                              }}
-                              className={`font-arabic cursor-pointer rounded px-[1px] leading-none transition-colors duration-200 ${
-                                isEnd
-                                  ? "text-[16px] text-[var(--accent-gold)] sm:text-[18px]"
-                                  : isOpeningSpread
-                                    ? "text-[23px] sm:text-[26px] xl:text-[28px]"
-                                    : "text-[20px] sm:text-[23px] xl:text-[25px]"
-                              } ${
-                                isSelected
-                                  ? "bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]"
-                                  : isEnd
-                                    ? "hover:bg-[var(--bg-muted)]"
-                                    : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
-                              }`}
-                            >
-                              {isEnd ? `﴿${w.textUthmani}﴾` : w.textUthmani}
-                            </span>
-                          );
-                        })}
+                        <p className="w-full leading-none">
+                          {renderLineInlineWords(
+                            words,
+                            data,
+                            selectedVerse?.verseKey ?? null,
+                            setSelectedVerse,
+                            isOpeningSpread,
+                          )}
+                        </p>
                       </div>
                     );
                   })}
@@ -448,7 +519,7 @@ export function MushafBookView({
               )}
             </div>
 
-            {/* Bottom Page Number */}
+            {/* Page Footer */}
             <div className="flex shrink-0 items-center justify-center border-t border-[var(--border-soft)] pt-1">
               <span className="rounded-full border border-[var(--border-ornament)]/60 bg-[var(--bg-muted)] px-3 py-0.5 font-arabic text-xs font-bold leading-none text-[var(--text-secondary)]">
                 {toArabicIndic(pageNo)} · Hal {pageNo}
@@ -460,26 +531,32 @@ export function MushafBookView({
     );
   };
 
-  const activeChapter = selectedVerse ? chapters[selectedVerse.surahNumber] : null;
+  // Mobile Pilihan A (Responsive Comfort): 1 Page at a time, large 22-24px readable Arabic flow
+  const activeMobileData = mobilePageNo % 2 === 1 ? rightData : leftData;
+  const mobileSurahLabel = activeMobileData?.surahNumbers
+    .map((num) => chapters[num]?.nameArabic ?? `سورة ${toArabicIndic(num)}`)
+    .join(" · ");
+  const mobileHasRibbon = ribbonPage === mobilePageNo;
+  const mobileVerses = activeMobileData ? Object.values(activeMobileData.versesByKey) : [];
 
   return (
     <div className="mx-auto flex w-full max-w-[1680px] flex-1 min-h-0 flex-col gap-2 overflow-hidden px-2 py-2 sm:px-4 sm:py-2.5">
-      {/* Compact Book Navigation Bar (Hidden in Mode Tenang) */}
+      {/* Compact Book Navigation Bar */}
       {!zenMode && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3.5 py-1.5 shadow-[0_4px_20px_-8px_rgba(28,25,23,0.06)] transition-colors duration-500">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1.5 shadow-[0_4px_20px_-8px_rgba(28,25,23,0.06)] transition-colors duration-500 sm:px-3.5">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <select
               aria-label="Pilih Juz"
               value={
                 JUZ_START_PAGES.slice()
                   .reverse()
-                  .find((j) => rightPageNo >= j.startPage)?.juz ?? 1
+                  .find((j) => mobilePageNo >= j.startPage)?.juz ?? 1
               }
               onChange={(e) => {
                 const found = JUZ_START_PAGES.find((j) => j.juz === Number(e.target.value));
                 if (found) goToPage(found.startPage);
               }}
-              className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none"
+              className="max-w-[175px] truncate rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none sm:max-w-none sm:px-2.5"
             >
               {JUZ_START_PAGES.map((j) => (
                 <option key={j.juz} value={j.juz}>
@@ -496,16 +573,18 @@ export function MushafBookView({
               }}
               className="flex items-center gap-1"
             >
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">Hal</span>
+              <span className="hidden font-mono text-[11px] text-[var(--text-muted)] sm:inline">
+                Hal
+              </span>
               <input
                 type="number"
                 min={1}
                 max={604}
                 value={pageInput}
                 onChange={(e) => setPageInput(e.target.value)}
-                className="w-14 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none"
+                className="w-12 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-1.5 py-1 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none sm:w-14 sm:px-2"
               />
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">/ 604</span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">/604</span>
               <button
                 type="submit"
                 className="rounded-lg bg-[var(--bg-muted)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] hover:opacity-85"
@@ -517,18 +596,19 @@ export function MushafBookView({
             <button
               type="button"
               onClick={() => goToPage(ribbonPage)}
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-emerald)] hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-accent-soft)] px-2 py-1 text-xs font-semibold text-[var(--accent-emerald)] hover:opacity-90 sm:px-2.5"
             >
               <Bookmark className="h-3.5 w-3.5" />
-              <span>Pita Ngaji (Hal {ribbonPage})</span>
+              <span className="hidden sm:inline">Pita Ngaji (Hal {ribbonPage})</span>
+              <span className="sm:hidden">{ribbonPage}</span>
             </button>
           </div>
 
-          {/* RTL 2-Page Book Turn Controls */}
-          <div className="flex items-center gap-1.5">
+          {/* Desktop 2-Page Turn Controls */}
+          <div className="hidden items-center gap-1.5 lg:flex">
             <button
               type="button"
-              onClick={goNextSpread}
+              onClick={goNextDesktop}
               disabled={rightPageNo >= 603}
               title="Halaman Berikutnya (←)"
               className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-35"
@@ -538,12 +618,36 @@ export function MushafBookView({
             </button>
             <button
               type="button"
-              onClick={goPrevSpread}
+              onClick={goPrevDesktop}
               disabled={rightPageNo <= 1}
               title="Halaman Sebelumnya (→)"
               className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] disabled:opacity-35"
             >
               <span>Sebelumnya</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Mobile 1-Page Turn Controls */}
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <button
+              type="button"
+              onClick={goNextMobile}
+              disabled={mobilePageNo >= 604}
+              aria-label="Halaman Berikutnya"
+              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-35"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Lanjut</span>
+            </button>
+            <button
+              type="button"
+              onClick={goPrevMobile}
+              disabled={mobilePageNo <= 1}
+              aria-label="Halaman Sebelumnya"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-35"
+            >
+              <span>Balik</span>
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -556,9 +660,9 @@ export function MushafBookView({
         </div>
       )}
 
-      {/* Full-Screen 2-Page 15-Line Madinah Mushaf Spread (Soft Matte Cover) */}
+      {/* DESKTOP (lg+): Full-Screen 2-Page 15-Line Madinah Mushaf Spread */}
       <div
-        className={`flex flex-1 min-h-0 flex-col rounded-[22px] border border-[var(--book-cover-border)] bg-[var(--book-cover)] p-1.5 shadow-[0_14px_40px_-14px_rgba(28,25,23,0.18)] transition-all duration-300 sm:p-2 ${
+        className={`hidden flex-1 min-h-0 flex-col rounded-[22px] border border-[var(--book-cover-border)] bg-[var(--book-cover)] p-1.5 shadow-[0_14px_40px_-14px_rgba(28,25,23,0.18)] transition-all duration-300 sm:p-2 lg:flex ${
           flipDirection === "next"
             ? "-translate-x-1 opacity-90"
             : flipDirection === "prev"
@@ -567,16 +671,134 @@ export function MushafBookView({
         }`}
       >
         <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[var(--border-ornament)]/35 p-0.5">
-          <div className="grid flex-1 min-h-0 grid-cols-1 overflow-hidden rounded-xl lg:grid-cols-2">
-            {render15LinePage(leftData, "left")}
-            {render15LinePage(rightData, "right")}
+          <div className="grid flex-1 min-h-0 grid-cols-2 overflow-hidden rounded-xl">
+            {renderDesktop15LinePage(leftData, "left")}
+            {renderDesktop15LinePage(rightData, "right")}
           </div>
         </div>
       </div>
 
-      {/* Bottom Ayat Inspector Bar (or Quick Tip) */}
+      {/* MOBILE / TABLET (< lg): Pilihan A Responsive Comfort (1 Page, Big Clear 23px Flow + Swipe) */}
+      <div
+        onTouchStart={(e) => {
+          touchStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartXRef.current === null) return;
+          const dx = (e.changedTouches[0]?.clientX ?? 0) - touchStartXRef.current;
+          touchStartXRef.current = null;
+          if (dx > 55) goNextMobile(); // RTL swipe right->left or drag right to turn forward
+          if (dx < -55) goPrevMobile();
+        }}
+        className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[var(--book-cover-border)] bg-[var(--book-cover)] p-1.5 shadow-lg lg:hidden"
+      >
+        <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl bg-[var(--bg-paper)] p-2">
+          {mobileHasRibbon && (
+            <div className="absolute top-0 right-5 z-20 flex flex-col items-center">
+              <div className="h-6 w-3 bg-[var(--accent-emerald)]" />
+              <div className="h-0 w-0 border-x-[6px] border-t-[5px] border-x-transparent border-t-[var(--accent-emerald)]" />
+            </div>
+          )}
+
+          <div className="flex flex-1 min-h-0 flex-col rounded-lg border-2 border-[var(--border-ornament)]/75 p-0.5">
+            <div className="flex flex-1 min-h-0 flex-col rounded-md border border-[var(--border-ornament)]/40 px-3 py-2">
+              <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-soft)] pb-1.5 text-xs text-[var(--text-secondary)]">
+                <span className="font-mono text-[11px] font-semibold">
+                  Juz {activeMobileData?.juz ?? "—"}
+                </span>
+                <span className="font-arabic text-base font-bold text-[var(--accent-emerald)]">
+                  {mobileSurahLabel || "..."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toggleRibbon(mobilePageNo)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] ${
+                    mobileHasRibbon
+                      ? "bg-[var(--accent-emerald)] text-white"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  <Bookmark className="h-3 w-3" />
+                  <span>{mobileHasRibbon ? "Pita" : "Tandai"}</span>
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto py-3">
+                {loading && !activeMobileData ? (
+                  <div className="flex h-48 items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-emerald)]" />
+                  </div>
+                ) : (
+                  <div dir="rtl" className="text-justify text-[23px] leading-[2.25] sm:text-[26px]">
+                    {mobileVerses.map((v) => {
+                      const isStart = v.verseNumber === 1;
+                      const showBasmalah = isStart && v.surahNumber !== 1 && v.surahNumber !== 9;
+                      const isSelected = selectedVerse?.verseKey === v.verseKey;
+                      const chName =
+                        chapters[v.surahNumber]?.nameArabic ?? `سورة ${toArabicIndic(v.surahNumber)}`;
+                      return (
+                        <React.Fragment key={v.verseKey}>
+                          {isStart && (
+                            <div className="my-2 rounded-lg border border-[var(--border-ornament)]/70 bg-[var(--bg-muted)] px-3 py-1.5 text-center">
+                              <p className="font-arabic text-xl font-bold text-[var(--accent-emerald)]">
+                                سُورَةُ {chName}
+                              </p>
+                            </div>
+                          )}
+                          {showBasmalah && (
+                            <p className="font-arabic mb-2 text-center text-[22px] text-[var(--text-primary)]">
+                              بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                            </p>
+                          )}
+                          <span
+                            onClick={() => setSelectedVerse(v)}
+                            className={`font-arabic cursor-pointer rounded px-0.5 transition-colors ${
+                              isSelected
+                                ? "bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]"
+                                : "text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {v.fullArabic}
+                            <span className="whitespace-nowrap text-[0.8em] text-[var(--accent-gold)]">
+                              {"\u00A0"}﴿{toArabicIndic(v.verseNumber)}﴾
+                            </span>{" "}
+                          </span>
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center justify-between border-t border-[var(--border-soft)] pt-1.5">
+                <button
+                  type="button"
+                  onClick={goNextMobile}
+                  disabled={mobilePageNo >= 604}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--accent-emerald)] disabled:opacity-30"
+                >
+                  ‹ Berikutnya
+                </button>
+                <span className="rounded-full border border-[var(--border-ornament)]/60 bg-[var(--bg-muted)] px-3 py-0.5 font-arabic text-xs font-bold text-[var(--text-secondary)]">
+                  {toArabicIndic(mobilePageNo)} · Hal {mobilePageNo}
+                </span>
+                <button
+                  type="button"
+                  onClick={goPrevMobile}
+                  disabled={mobilePageNo <= 1}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] disabled:opacity-30"
+                >
+                  Sebelumnya ›
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Ayat Inspector (Floating Bottom Sheet on Mobile, Inline Bar on Desktop) */}
       {selectedVerse ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-ornament)]/70 bg-[var(--bg-paper)] px-4 py-2 shadow-sm transition-colors duration-300">
+        <div className="fixed inset-x-3 bottom-3 z-40 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-ornament)] bg-[var(--bg-paper)]/95 px-4 py-2.5 shadow-xl backdrop-blur-md transition-colors duration-300 lg:static lg:inset-auto lg:shrink-0 lg:shadow-sm">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-[var(--accent-emerald)] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
@@ -587,7 +809,7 @@ export function MushafBookView({
                 {selectedVerse.pageNumber} · Juz {selectedVerse.juzNumber}
               </span>
             </div>
-            <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)] lg:line-clamp-1">
               {selectedVerse.translation || "Terjemahan tidak tersedia."}
             </p>
           </div>
@@ -638,7 +860,7 @@ export function MushafBookView({
           </div>
         </div>
       ) : (
-        <p className="shrink-0 text-center font-mono text-[11px] text-[var(--text-muted)]">
+        <p className="hidden shrink-0 text-center font-mono text-[11px] text-[var(--text-muted)] lg:block">
           Mushaf 15 Baris Standar Madinah · Klik kata/ayat untuk terjemahan, audio, atau latihan tulis
         </p>
       )}
