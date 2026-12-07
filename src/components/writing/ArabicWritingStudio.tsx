@@ -2,17 +2,22 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CheckCircle2,
   Download,
   Eraser,
+  Eye,
   Grid,
   PenTool,
   Redo2,
   Save,
+  ScanSearch,
   Sparkles,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { HIJAIYAH_LETTERS, STARTER_WRITING_VERSES } from "@/data/hijaiyah";
+import { evaluateArabicWriting, WritingEvaluationResult } from "@/lib/writingEvaluator";
 import { SavedWritingNote, WritingTarget } from "@/types/quran";
 
 export interface ArabicWritingStudioProps {
@@ -39,6 +44,8 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
 
   const [savedNotes, setSavedNotes] = useState<SavedWritingNote[]>([]);
   const [historyTick, setHistoryTick] = useState<number>(0);
+  const [evaluation, setEvaluation] = useState<WritingEvaluationResult | null>(null);
+  const [showOverlay, setShowOverlay] = useState<boolean>(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -153,6 +160,15 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
     if (!canvas || !ctx) return;
     pushUndoSnapshot();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setEvaluation(null);
+  };
+
+  const handleEvaluate = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const result = evaluateArabicWriting(canvas, activeTarget.arabicText, subMode);
+    setEvaluation(result);
+    setShowOverlay(true);
   };
 
   const drawSegment = useCallback(
@@ -550,6 +566,14 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               </button>
               <button
                 type="button"
+                onClick={handleEvaluate}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#92400E] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#78350F]"
+              >
+                <ScanSearch className="h-3.5 w-3.5" />
+                <span>Evaluasi</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleSaveToGallery}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#166534]"
               >
@@ -621,6 +645,15 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               </div>
             )}
 
+            {/* Evaluation Visual Overlay (Green = accurate, Red = missed) */}
+            {showOverlay && evaluation?.overlayDataUrl && (
+              <img
+                src={evaluation.overlayDataUrl}
+                alt="Overlay Koreksi Tulisan"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+              />
+            )}
+
             {/* Freehand HTML5 Canvas */}
             <canvas
               ref={canvasRef}
@@ -628,10 +661,88 @@ export function ArabicWritingStudio({ externalTarget }: ArabicWritingStudioProps
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
-              className="relative z-10 h-full w-full cursor-crosshair touch-none"
+              className="relative z-20 h-full w-full cursor-crosshair touch-none"
             />
           </div>
         </div>
+
+        {/* Lapisan 1 Offline Evaluation Card */}
+        {evaluation && (
+          <div className="rounded-2xl border border-[#C5AA7A] bg-[#FCF9F2] p-3.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#14532D] font-mono text-sm font-bold text-white">
+                  {evaluation.isEmpty ? "—" : evaluation.overallScore}
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#14532D]" />
+                    <span className="text-xs font-bold text-[#1C1917]">
+                      {evaluation.gradeLabel}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[10px] text-[#78716C]">
+                    Lapisan 1 Offline Analyzer · Hijau = Tepat · Merah = Terlewat
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {evaluation.overlayDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOverlay((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                      showOverlay
+                        ? "bg-[#14532D] text-white"
+                        : "border border-[#DDD5C7] bg-white text-[#57534E]"
+                    }`}
+                  >
+                    <Eye className="h-3 w-3" />
+                    <span>{showOverlay ? "Sembunyikan Sorotan" : "Tampilkan Sorotan"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEvaluation(null)}
+                  aria-label="Tutup hasil evaluasi"
+                  className="rounded-lg p-1 text-[#78716C] hover:bg-[#EFECE3]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {!evaluation.isEmpty && (
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {[
+                  { label: "Ketepatan Jalur", val: evaluation.precisionScore },
+                  { label: "Kelengkapan", val: evaluation.coverageScore },
+                  { label: "Keseimbangan Zona", val: evaluation.zoneScore },
+                ].map((m) => (
+                  <div key={m.label} className="rounded-xl border border-[#EAE3D5] bg-[#FAF6EC] px-2.5 py-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#57534E]">
+                      <span>{m.label}</span>
+                      <span className="font-mono text-[#1C1917]">{m.val}%</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E5DEC9]">
+                      <div
+                        className="h-full rounded-full bg-[#14532D]"
+                        style={{ width: `${m.val}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <ul className="mt-2.5 space-y-1 text-xs text-[#44403C]">
+              {evaluation.feedback.map((msg, i) => (
+                <li key={i}>• {msg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Saved Handwriting Notes Strip */}
         {savedNotes.length > 0 && (
