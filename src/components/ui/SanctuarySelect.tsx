@@ -27,6 +27,8 @@ export interface SanctuarySelectProps {
   searchPlaceholder?: string;
   leadingIcon?: React.ReactNode;
   variant?: "ghost" | "field";
+  align?: "left" | "right";
+  placement?: "auto" | "top" | "bottom";
   className?: string;
   triggerClassName?: string;
   menuClassName?: string;
@@ -43,6 +45,8 @@ export function SanctuarySelect({
   searchPlaceholder = "Cari...",
   leadingIcon,
   variant = "field",
+  align = "left",
+  placement = "auto",
   className = "inline-block max-w-full",
   triggerClassName = "",
   menuClassName = "",
@@ -80,7 +84,11 @@ export function SanctuarySelect({
   }, []);
 
   const openMenu = useCallback(() => {
-    if (triggerRef.current) {
+    if (placement === "top") {
+      setOpenUpward(true);
+    } else if (placement === "bottom") {
+      setOpenUpward(false);
+    } else if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
       const spaceAbove = rect.top;
@@ -89,7 +97,7 @@ export function SanctuarySelect({
     const activeIdx = options.findIndex((opt) => opt.value === value);
     setHighlightedIndex(activeIdx >= 0 ? activeIdx : 0);
     setIsOpen(true);
-  }, [options, value]);
+  }, [options, placement, value]);
 
   // Close on outside click
   useEffect(() => {
@@ -214,9 +222,11 @@ export function SanctuarySelect({
 
       {isOpen && (
         <div
-          className={`absolute left-0 z-50 min-w-[230px] overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-lg ring-1 ring-black/5 ${
-            openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5"
-          } ${menuClassName}`}
+          className={`absolute z-50 overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] shadow-lg ring-1 ring-black/5 ${
+            align === "right" ? "right-0" : "left-0"
+          } ${openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5"} ${
+            menuClassName || "min-w-[230px]"
+          }`}
         >
           {searchable && (
             <div className="border-b border-[var(--border-soft)] p-2">

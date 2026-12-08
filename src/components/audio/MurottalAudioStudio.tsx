@@ -256,7 +256,7 @@ export function MurottalAudioStudio({
           <section
             aria-label="Pemutar Murottal"
             data-testid="murottal-player-card"
-            className="relative overflow-hidden rounded-3xl border border-[#243B32] bg-gradient-to-br from-[#162922] via-[#101F1A] to-[#0B1512] p-5 text-[#F4EFE4] shadow-md sm:p-7"
+            className="relative rounded-3xl border border-[#243B32] bg-gradient-to-br from-[#162922] via-[#101F1A] to-[#0B1512] p-5 text-[#F4EFE4] shadow-md sm:p-7"
           >
             {/* Top Status & Baca Surat Button */}
             <div className="flex items-center justify-between gap-3">
@@ -448,6 +448,8 @@ export function MurottalAudioStudio({
                   onChange={(val) => onChangePlaybackRate(Number(val))}
                   options={SPEED_OPTIONS}
                   variant="field"
+                  align="right"
+                  placement="top"
                   triggerClassName="!border-white/15 !bg-[#1A2E27] !px-2.5 !py-1 !text-[#F4EFE4]"
                   menuClassName="w-28"
                 />
