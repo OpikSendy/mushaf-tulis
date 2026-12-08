@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   BookMarked,
@@ -146,9 +146,43 @@ export function PrayerHomeDashboard({
     );
   }, [showMonthlyModal, selectedCity.lat, selectedCity.lng, now, schedule]);
 
-  const sunArcT = schedule?.sunArcT ?? 0.09;
-  const sunPoint = useMemo(() => evalArcPoint(sunArcT), [sunArcT]);
-  const passedArcPath = useMemo(() => buildPartialArcPath(sunArcT), [sunArcT]);
+  const targetSunArcT = schedule?.sunArcT ?? 0.04;
+  const [animatedArcT, setAnimatedArcT] = useState<number>(0.04);
+  const animatedArcTRef = useRef<number>(0.04);
+
+  useEffect(() => {
+    if (!schedule) return;
+    const fromT = animatedArcTRef.current;
+    const toT = targetSunArcT;
+    const diff = Math.abs(toT - fromT);
+    if (diff < 0.0001) return;
+
+    // Smoothly sweep strictly along the quadratic Bezier path when mounting or switching city
+    const durationMs = diff < 0.01 ? 220 : Math.min(1150, Math.max(360, diff * 1350));
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (nowMs: number) => {
+      const elapsed = nowMs - startTime;
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextT = fromT + (toT - fromT) * eased;
+      animatedArcTRef.current = nextT;
+      setAnimatedArcT(nextT);
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [schedule, targetSunArcT]);
+
+  const sunPoint = useMemo(() => evalArcPoint(animatedArcT), [animatedArcT]);
+  const passedArcPath = useMemo(
+    () => buildPartialArcPath(animatedArcT),
+    [animatedArcT],
+  );
 
   const cityOptions = useMemo(
     () =>
@@ -308,7 +342,6 @@ export function PrayerHomeDashboard({
                     stroke={isNightTheme ? "#C9A66B" : "#C68B3C"}
                     strokeWidth="2.2"
                     strokeLinecap="round"
-                    className="transition-all duration-700 ease-out"
                   />
 
                   {/* 6 Prayer Milestone Dots */}
@@ -316,35 +349,47 @@ export function PrayerHomeDashboard({
                     now &&
                     schedule.slots.map((slot) => {
                       const pt = evalArcPoint(slot.arcT);
-                      const isPassed = slot.time.getTime() <= now.getTime();
+                      const isPassed =
+                        slot.time.getTime() <= now.getTime() &&
+                        animatedArcT + 0.005 >= slot.arcT;
                       const isNext =
                         !schedule.nextPrayer.isTomorrow &&
                         schedule.nextPrayer.id === slot.id;
 
                       return (
-                        <circle
-                          key={slot.id}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isNext ? 4 : 3}
-                          fill={
-                            isNext
-                              ? "var(--accent-emerald)"
-                              : isPassed
-                                ? isNightTheme
-                                  ? "#C9A66B"
-                                  : "#C68B3C"
-                                : "var(--text-muted)"
-                          }
-                          fillOpacity={isNext || isPassed ? 1 : 0.45}
-                        />
+                        <g key={slot.id}>
+                          {isNext && (
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={7.5}
+                              fill="var(--accent-emerald)"
+                              fillOpacity={0.22}
+                              className="animate-pulse"
+                            />
+                          )}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isNext ? 4.2 : 3}
+                            fill={
+                              isNext
+                                ? "var(--accent-emerald)"
+                                : isPassed
+                                  ? isNightTheme
+                                    ? "#C9A66B"
+                                    : "#C68B3C"
+                                  : "var(--text-muted)"
+                            }
+                            fillOpacity={isNext || isPassed ? 1 : 0.45}
+                          />
+                        </g>
                       );
                     })}
 
-                  {/* Animated Sun / Moon Orb */}
+                  {/* Animated Sun / Moon Orb (moves strictly along Bezier curve) */}
                   <g
                     transform={`translate(${sunPoint.x.toFixed(2)}, ${sunPoint.y.toFixed(2)})`}
-                    className="transition-transform duration-700 ease-out"
                   >
                     <circle r="22" fill="url(#sunOrbGlow)" />
                     <circle
