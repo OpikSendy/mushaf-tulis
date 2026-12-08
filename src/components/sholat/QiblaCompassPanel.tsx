@@ -20,6 +20,12 @@ import {
 } from "lucide-react";
 import { DEFAULT_QIBLA_CITY, INDONESIAN_CITIES } from "@/data/indonesianCities";
 import {
+  getSelectedCityIdSnapshot,
+  getServerCityIdSnapshot,
+  setSelectedCityId,
+  subscribeSelectedCity,
+} from "@/lib/cityPreference";
+import {
   computeQiblaInfo,
   extractCompassHeading,
   KAABAH_LAT_DEG,
@@ -112,7 +118,11 @@ function formatCoord(value: number, posHemisphere: string, negHemisphere: string
 }
 
 export function QiblaCompassPanel({ onLocationSummaryChange }: QiblaCompassPanelProps) {
-  const [selectedCityId, setSelectedCityId] = useState<string>(DEFAULT_QIBLA_CITY.id);
+  const selectedCityId = useSyncExternalStore(
+    subscribeSelectedCity,
+    getSelectedCityIdSnapshot,
+    getServerCityIdSnapshot,
+  );
   const [gpsCoords, setGpsCoords] = useState<ActiveGpsCoords | null>(null);
   const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);

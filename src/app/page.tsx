@@ -10,6 +10,7 @@ import React, {
 import {
   BookMarked,
   BookOpen,
+  Clock,
   Compass,
   Maximize2,
   Minimize2,
@@ -24,13 +25,14 @@ import {
   X,
 } from "lucide-react";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
+import { PrayerHomeDashboard } from "@/components/home/PrayerHomeDashboard";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
 import { SholatKiblatStudio } from "@/components/sholat/SholatKiblatStudio";
 import { MushafBrandIcon } from "@/components/ui/MushafBrandIcon";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
 import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
 
-type StudioMode = "MUSHAF" | "QURAN" | "WRITING" | "SHOLAT";
+type StudioMode = "HOME" | "MUSHAF" | "QURAN" | "WRITING" | "SHOLAT";
 export type RepeatMode = 1 | 3 | "loop";
 export type ReadingAtmosphere = "warm" | "sepia" | "night";
 
@@ -71,7 +73,7 @@ function getServerAtmosphereSnapshot(): ReadingAtmosphere {
 }
 
 export default function MushafTulisPage() {
-  const [mode, setMode] = useState<StudioMode>("MUSHAF");
+  const [mode, setMode] = useState<StudioMode>("HOME");
   const [writingTarget, setWritingTarget] = useState<WritingTarget | null>(null);
   const [atmosphereOverride, setAtmosphereOverride] = useState<ReadingAtmosphere | null>(null);
   const storedAtmosphere = useSyncExternalStore(
@@ -290,7 +292,14 @@ export default function MushafTulisPage() {
           <div className="mx-auto grid max-w-[1680px] grid-cols-1 items-center gap-2.5 lg:grid-cols-[minmax(180px,1fr)_auto_minmax(180px,1fr)]">
             {/* Left: Custom Brand Icon + Title */}
             <div className="flex items-center justify-between gap-3 lg:justify-start">
-              <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setZenMode(false);
+                  setMode("HOME");
+                }}
+                className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85"
+              >
                 <MushafBrandIcon className="h-9 w-9 shrink-0" />
                 <div>
                   <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
@@ -300,7 +309,7 @@ export default function MushafTulisPage() {
                     Sanctuary Edition
                   </p>
                 </div>
-              </div>
+              </button>
 
               {/* Mobile-only compact controls */}
               <div className="flex items-center gap-1.5 lg:hidden">
@@ -332,8 +341,21 @@ export default function MushafTulisPage() {
             {/* Center: Airy Segmented Pill Tab Bar */}
             <nav
               aria-label="Mode Belajar"
-              className="mx-auto grid w-full max-w-2xl grid-cols-2 items-center gap-1 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-muted)]/90 p-1 shadow-xs sm:inline-flex sm:w-auto sm:justify-center"
+              className="mx-auto grid w-full max-w-3xl grid-cols-2 items-center gap-1 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-muted)]/90 p-1 shadow-xs sm:inline-flex sm:w-auto sm:justify-center"
             >
+              <button
+                type="button"
+                data-testid="tab-home"
+                onClick={() => setMode("HOME")}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "HOME"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>Waktu Sholat</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setMode("MUSHAF")}
@@ -455,7 +477,7 @@ export default function MushafTulisPage() {
               </div>
 
               {/* Mode Tenang (Zen Focus) */}
-              {mode !== "WRITING" && (
+              {mode !== "WRITING" && mode !== "HOME" && (
                 <button
                   type="button"
                   onClick={() => setZenMode(true)}
@@ -485,7 +507,15 @@ export default function MushafTulisPage() {
 
       {/* Main Content */}
       <main className="flex flex-1 min-h-0 flex-col">
-        {mode === "MUSHAF" ? (
+        {mode === "HOME" ? (
+          <PrayerHomeDashboard
+            atmosphere={atmosphere}
+            onNavigateMode={(target) => {
+              setZenMode(false);
+              setMode(target);
+            }}
+          />
+        ) : mode === "MUSHAF" ? (
           <MushafBookView
             onSendToWriting={handleSendToWriting}
             activeAudioKey={activeAudioKey}
