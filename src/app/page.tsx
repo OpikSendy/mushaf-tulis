@@ -12,6 +12,7 @@ import {
   BookOpen,
   Clock,
   Compass,
+  Headphones,
   Maximize2,
   Minimize2,
   Moon,
@@ -24,15 +25,31 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { MurottalAudioStudio } from "@/components/audio/MurottalAudioStudio";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
 import { PrayerHomeDashboard } from "@/components/home/PrayerHomeDashboard";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
 import { SholatKiblatStudio } from "@/components/sholat/SholatKiblatStudio";
 import { MushafBrandIcon } from "@/components/ui/MushafBrandIcon";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
-import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
+import { getQariById, type QariId } from "@/data/qaris";
+import {
+  enterFullscreenSafe,
+  exitFullscreenSafe,
+  requestScreenWakeLock,
+  setMediaSessionPlaybackState,
+  updateMediaSessionMetadata,
+  type WakeLockHandle,
+} from "@/lib/focusMode";
+import {
+  getSelectedQariIdSnapshot,
+  getServerQariIdSnapshot,
+  setSelectedQariId,
+  subscribeSelectedQari,
+} from "@/lib/qariPreference";
+import { AudioTrack, AyatItem, SurahSummary, WritingTarget } from "@/types/quran";
 
-type StudioMode = "HOME" | "MUSHAF" | "QURAN" | "WRITING" | "SHOLAT";
+type StudioMode = "HOME" | "MUSHAF" | "QURAN" | "AUDIO" | "WRITING" | "SHOLAT";
 export type RepeatMode = 1 | 3 | "loop";
 export type ReadingAtmosphere = "warm" | "sepia" | "night";
 
@@ -83,6 +100,25 @@ export default function MushafTulisPage() {
   );
   const atmosphere = atmosphereOverride ?? storedAtmosphere;
   const [zenMode, setZenMode] = useState<boolean>(false);
+  const [showDndTip, setShowDndTip] = useState<boolean>(false);
+  const [readerInitialSurahNo, setReaderInitialSurahNo] = useState<number>(1);
+
+  const selectedQariId = useSyncExternalStore(
+    subscribeSelectedQari,
+    getSelectedQariIdSnapshot,
+    getServerQariIdSnapshot,
+  );
+
+  // Full-Surah Murottal Playlist State
+  const [surahList, setSurahList] = useState<SurahSummary[]>([]);
+  const [surahListLoading, setSurahListLoading] = useState<boolean>(false);
+  const [surahListError, setSurahListError] = useState<string | null>(null);
+  const [activeFullSurahNo, setActiveFullSurahNo] = useState<number | null>(null);
+  const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [repeatSurah, setRepeatSurah] = useState<boolean>(false);
 
   // Persistent Global Murottal Player + Sequential Ayat Queue
   const [activeTrack, setActiveTrack] = useState<AudioTrack | null>(null);
@@ -95,20 +131,151 @@ export default function MushafTulisPage() {
   const queueRef = useRef<SurahQueueState | null>(null);
   const repeatModeRef = useRef<RepeatMode>(1);
   const playQueueAtIndexRef = useRef<((queue: SurahQueueState) => void) | null>(null);
+  const playFullSurahRef = useRef<
+    ((surah: SurahSummary, qariOverride?: QariId, seekSec?: number) => void) | null
+  >(null);
+  const wakeLockRef = useRef<WakeLockHandle | null>(null);
+  const surahListRef = useRef<SurahSummary[]>([]);
+  const repeatSurahRef = useRef<boolean>(false);
+  const selectedQariIdRef = useRef<QariId>(selectedQariId);
+  const playbackRateRef = useRef<number>(1);
+  const isMutedRef = useRef<boolean>(false);
 
   useEffect(() => {
     repeatModeRef.current = repeatMode;
   }, [repeatMode]);
 
   useEffect(() => {
+    surahListRef.current = surahList;
+  }, [surahList]);
+
+  useEffect(() => {
+    repeatSurahRef.current = repeatSurah;
+  }, [repeatSurah]);
+
+  useEffect(() => {
+    selectedQariIdRef.current = selectedQariId;
+  }, [selectedQariId]);
+
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
+  // Lazy-load 114 surahs when entering AUDIO mode
+  useEffect(() => {
+    if (mode !== "AUDIO" || surahList.length > 0) return;
+    let cancelled = false;
+    async function loadSurahIndex() {
+      setSurahListLoading(true);
+      setSurahListError(null);
+      try {
+        const res = await fetch("https://equran.id/api/v2/surat");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!cancelled && Array.isArray(json?.data)) {
+          setSurahList(json.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSurahListError(
+            err instanceof Error ? err.message : "Gagal memuat daftar putar",
+          );
+        }
+      } finally {
+        if (!cancelled) setSurahListLoading(false);
+      }
+    }
+    loadSurahIndex();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, surahList.length]);
+
+  // Screen Wake Lock during Zen Mode or active Audio Playback
+  useEffect(() => {
+    const shouldLock = zenMode || isAudioPlaying;
+    if (!shouldLock) {
+      wakeLockRef.current?.release();
+      wakeLockRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    requestScreenWakeLock().then((handle) => {
+      if (cancelled) {
+        handle?.release();
+      } else {
+        wakeLockRef.current = handle;
+      }
+    });
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible" && (zenMode || isAudioPlaying)) {
+        requestScreenWakeLock().then((handle) => {
+          if (!cancelled) wakeLockRef.current = handle;
+          else handle?.release();
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibility);
+      wakeLockRef.current?.release();
+      wakeLockRef.current = null;
+    };
+  }, [zenMode, isAudioPlaying]);
+
+  // Sync Zen Mode exit if user exits browser fullscreen via Esc
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && zenMode) {
+        setZenMode(false);
+        setShowDndTip(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, [zenMode]);
+
+  useEffect(() => {
+    if (!showDndTip) return;
+    const timer = window.setTimeout(() => setShowDndTip(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [showDndTip]);
+
+  const handleEnterZenMode = useCallback(() => {
+    setZenMode(true);
+    setShowDndTip(true);
+    void enterFullscreenSafe();
+  }, []);
+
+  const handleExitZenMode = useCallback(() => {
+    setZenMode(false);
+    setShowDndTip(false);
+    void exitFullscreenSafe();
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && zenMode) {
-        setZenMode(false);
+        handleExitZenMode();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [zenMode]);
+  }, [zenMode, handleExitZenMode]);
 
   useEffect(() => {
     return () => {
@@ -132,11 +299,13 @@ export default function MushafTulisPage() {
 
   const playQueueAtIndex = useCallback((queue: SurahQueueState) => {
     const ayat = queue.ayahs[queue.index];
-    const url = ayat?.audio?.["05"];
+    const qariId = selectedQariIdRef.current;
+    const url = ayat?.audio?.[qariId] ?? ayat?.audio?.["05"];
     if (!ayat || !url) {
       queueRef.current = null;
       setActiveQueueSurahNo(null);
       setIsAudioPlaying(false);
+      setMediaSessionPlaybackState("none");
       return;
     }
 
@@ -144,23 +313,33 @@ export default function MushafTulisPage() {
       audioRef.current.pause();
     }
 
+    const qariProfile = getQariById(qariId);
     const track: AudioTrack = {
       key: `${queue.surahNo}:${ayat.nomorAyat}`,
       title: `QS ${queue.surahName} : ${ayat.nomorAyat}`,
-      subtitle: "Misyari Rasyid Al-Afasy",
+      subtitle: qariProfile.name,
       url,
     };
 
     const audio = new Audio(url);
+    audio.playbackRate = playbackRateRef.current;
+    audio.muted = isMutedRef.current;
     audioRef.current = audio;
     queueRef.current = queue;
+    setActiveFullSurahNo(null);
     setActiveQueueSurahNo(queue.surahNo);
     setActiveTrack(track);
     setIsAudioPlaying(true);
+    updateMediaSessionMetadata({
+      title: track.title,
+      artist: qariProfile.name,
+    });
+    setMediaSessionPlaybackState("playing");
 
     const nextAyat = queue.ayahs[queue.index + 1];
-    if (nextAyat?.audio?.["05"]) {
-      const pre = new Audio(nextAyat.audio["05"]);
+    const nextUrl = nextAyat?.audio?.[qariId] ?? nextAyat?.audio?.["05"];
+    if (nextUrl) {
+      const pre = new Audio(nextUrl);
       pre.preload = "auto";
       preloadRef.current = pre;
     }
@@ -169,6 +348,7 @@ export default function MushafTulisPage() {
       const currentQ = queueRef.current;
       if (!currentQ) {
         setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("paused");
         return;
       }
       const modeVal = repeatModeRef.current;
@@ -190,11 +370,18 @@ export default function MushafTulisPage() {
         queueRef.current = null;
         setActiveQueueSurahNo(null);
         setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("none");
       }
     };
 
-    audio.onerror = () => setIsAudioPlaying(false);
-    audio.play().catch(() => setIsAudioPlaying(false));
+    audio.onerror = () => {
+      setIsAudioPlaying(false);
+      setMediaSessionPlaybackState("paused");
+    };
+    audio.play().catch(() => {
+      setIsAudioPlaying(false);
+      setMediaSessionPlaybackState("paused");
+    });
   }, []);
 
   useEffect(() => {
@@ -258,15 +445,194 @@ export default function MushafTulisPage() {
     [activeTrack?.key, isAudioPlaying],
   );
 
+  const playFullSurah = useCallback(
+    (surah: SurahSummary, qariOverride?: QariId, seekSec = 0) => {
+      const qariId = qariOverride ?? selectedQariIdRef.current;
+      const url = surah.audioFull?.[qariId] ?? surah.audioFull?.["05"];
+      if (!url) return;
+
+      queueRef.current = null;
+      setActiveQueueSurahNo(null);
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+
+      const qariProfile = getQariById(qariId);
+      const track: AudioTrack = {
+        key: `full:${surah.nomor}:${qariId}`,
+        title: `QS ${surah.namaLatin}`,
+        subtitle: qariProfile.name,
+        url,
+      };
+
+      const audio = new Audio(url);
+      audio.playbackRate = playbackRateRef.current;
+      audio.muted = isMutedRef.current;
+      audioRef.current = audio;
+
+      setActiveFullSurahNo(surah.nomor);
+      setActiveTrack(track);
+      setAudioCurrentTime(seekSec);
+      setAudioDuration(0);
+      setIsAudioPlaying(true);
+
+      updateMediaSessionMetadata({
+        title: `QS ${surah.namaLatin} (${surah.arti})`,
+        artist: qariProfile.name,
+      });
+      setMediaSessionPlaybackState("playing");
+
+      audio.onloadedmetadata = () => {
+        if (Number.isFinite(audio.duration)) {
+          setAudioDuration(audio.duration);
+          if (seekSec > 0 && seekSec < audio.duration) {
+            audio.currentTime = seekSec;
+          }
+        }
+      };
+
+      audio.ontimeupdate = () => {
+        setAudioCurrentTime(audio.currentTime);
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          setAudioDuration(audio.duration);
+        }
+      };
+
+      audio.onended = () => {
+        if (repeatSurahRef.current) {
+          audio.currentTime = 0;
+          audio.play().catch(() => setIsAudioPlaying(false));
+          return;
+        }
+        const list = surahListRef.current;
+        const idx = list.findIndex((s) => s.nomor === surah.nomor);
+        if (idx >= 0 && idx + 1 < list.length) {
+          playFullSurahRef.current?.(list[idx + 1]);
+        } else {
+          setIsAudioPlaying(false);
+          setMediaSessionPlaybackState("paused");
+        }
+      };
+
+      audio.onerror = () => {
+        setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("paused");
+      };
+
+      audio.play().catch(() => {
+        setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("paused");
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    playFullSurahRef.current = playFullSurah;
+  }, [playFullSurah]);
+
+  const handleToggleFullSurahPlayPause = useCallback(() => {
+    if (!audioRef.current) {
+      const target =
+        surahList.find((s) => s.nomor === activeFullSurahNo) ?? surahList[0];
+      if (target) playFullSurah(target);
+      return;
+    }
+    if (isAudioPlaying) {
+      audioRef.current.pause();
+      setIsAudioPlaying(false);
+      setMediaSessionPlaybackState("paused");
+    } else {
+      audioRef.current.play().catch(() => setIsAudioPlaying(false));
+      setIsAudioPlaying(true);
+      setMediaSessionPlaybackState("playing");
+    }
+  }, [activeFullSurahNo, isAudioPlaying, playFullSurah, surahList]);
+
+  const handleNextFullSurah = useCallback(() => {
+    if (surahList.length === 0) return;
+    const currentIdx = surahList.findIndex(
+      (s) => s.nomor === (activeFullSurahNo ?? 1),
+    );
+    const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % surahList.length : 0;
+    playFullSurah(surahList[nextIdx]);
+  }, [activeFullSurahNo, playFullSurah, surahList]);
+
+  const handlePrevFullSurah = useCallback(() => {
+    if (surahList.length === 0) return;
+    const currentIdx = surahList.findIndex(
+      (s) => s.nomor === (activeFullSurahNo ?? 1),
+    );
+    const prevIdx =
+      currentIdx >= 0
+        ? (currentIdx - 1 + surahList.length) % surahList.length
+        : 0;
+    playFullSurah(surahList[prevIdx]);
+  }, [activeFullSurahNo, playFullSurah, surahList]);
+
+  const handleSeekAudio = useCallback((seconds: number) => {
+    if (!audioRef.current || !Number.isFinite(seconds)) return;
+    const clamped = Math.max(0, Math.min(audioRef.current.duration || seconds, seconds));
+    audioRef.current.currentTime = clamped;
+    setAudioCurrentTime(clamped);
+  }, []);
+
+  const handleSelectQari = useCallback(
+    (qariId: QariId) => {
+      setSelectedQariId(qariId);
+      if (activeFullSurahNo !== null) {
+        const currentSurah = surahListRef.current.find(
+          (s) => s.nomor === activeFullSurahNo,
+        );
+        if (currentSurah) {
+          const resumeTime = audioRef.current?.currentTime ?? 0;
+          playFullSurah(currentSurah, qariId, resumeTime);
+        }
+      }
+    },
+    [activeFullSurahNo, playFullSurah],
+  );
+
+  // Wire OS Lock Screen / Media Session handlers
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    try {
+      navigator.mediaSession.setActionHandler("play", () => {
+        audioRef.current?.play().catch(() => {});
+        setIsAudioPlaying(true);
+        setMediaSessionPlaybackState("playing");
+      });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        audioRef.current?.pause();
+        setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("paused");
+      });
+      navigator.mediaSession.setActionHandler("previoustrack", () => {
+        if (activeFullSurahNo !== null) handlePrevFullSurah();
+      });
+      navigator.mediaSession.setActionHandler("nexttrack", () => {
+        if (activeFullSurahNo !== null) handleNextFullSurah();
+      });
+    } catch {
+      // Ignore unsupported MediaSession action handlers
+    }
+  }, [activeFullSurahNo, handleNextFullSurah, handlePrevFullSurah]);
+
   const handleStopAudio = useCallback(() => {
     queueRef.current = null;
     setActiveQueueSurahNo(null);
+    setActiveFullSurahNo(null);
+    setAudioCurrentTime(0);
+    setAudioDuration(0);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
     }
     setActiveTrack(null);
     setIsAudioPlaying(false);
+    setMediaSessionPlaybackState("none");
   }, []);
 
   const handleCycleRepeatMode = useCallback(() => {
@@ -370,6 +736,7 @@ export default function MushafTulisPage() {
               </button>
               <button
                 type="button"
+                data-testid="tab-quran"
                 onClick={() => setMode("QURAN")}
                 className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
                   mode === "QURAN"
@@ -379,6 +746,19 @@ export default function MushafTulisPage() {
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>114 Surah</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tab-audio"
+                onClick={() => setMode("AUDIO")}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-300 ${
+                  mode === "AUDIO"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Headphones className="h-3.5 w-3.5" />
+                <span>Murottal</span>
               </button>
               <button
                 type="button"
@@ -429,7 +809,11 @@ export default function MushafTulisPage() {
                   )}
                   <button
                     type="button"
-                    onClick={() => handleToggleAudio(activeTrack)}
+                    onClick={() =>
+                      activeFullSurahNo !== null
+                        ? handleToggleFullSurahPlayPause()
+                        : handleToggleAudio(activeTrack)
+                    }
                     aria-label={isAudioPlaying ? "Jeda Murottal" : "Putar Murottal"}
                     className="rounded-md bg-[var(--accent-emerald)] p-1 text-white opacity-90 hover:opacity-100"
                   >
@@ -480,8 +864,8 @@ export default function MushafTulisPage() {
               {mode !== "WRITING" && mode !== "HOME" && (
                 <button
                   type="button"
-                  onClick={() => setZenMode(true)}
-                  title="Mode Tenang — sembunyikan bar untuk baca khusyuk"
+                  onClick={handleEnterZenMode}
+                  title="Mode Tenang — layar penuh & cegah layar redup untuk khusyuk"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-all duration-300 hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
                 >
                   <Maximize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
@@ -493,16 +877,23 @@ export default function MushafTulisPage() {
         </header>
       )}
 
-      {/* Floating Subtle Exit Pill in Mode Tenang */}
+      {/* Floating Subtle Exit Pill & DND Reminder in Mode Tenang */}
       {zenMode && (
-        <button
-          type="button"
-          onClick={() => setZenMode(false)}
-          className="fixed top-3 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-soft)] bg-[var(--bg-paper)]/85 px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-[var(--bg-paper)] hover:text-[var(--text-primary)]"
-        >
-          <Minimize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
-          <span>Keluar Mode Tenang (Esc)</span>
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={handleExitZenMode}
+            className="fixed top-3 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-soft)] bg-[var(--bg-paper)]/85 px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-[var(--bg-paper)] hover:text-[var(--text-primary)]"
+          >
+            <Minimize2 className="h-3 w-3 text-[var(--accent-emerald)]" />
+            <span>Keluar Mode Tenang (Esc)</span>
+          </button>
+          {showDndTip && (
+            <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[var(--border-soft)] bg-[var(--bg-paper)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] shadow-sm backdrop-blur-md">
+              Layar penuh &amp; Wake Lock aktif · Aktifkan Mode Jangan Ganggu (DND) perangkat untuk kekhusyukan penuh
+            </div>
+          )}
+        </>
       )}
 
       {/* Main Content */}
@@ -524,6 +915,9 @@ export default function MushafTulisPage() {
           />
         ) : mode === "QURAN" ? (
           <FullQuranReader
+            key={`quran-${readerInitialSurahNo}`}
+            initialSurahNo={readerInitialSurahNo}
+            selectedQariId={selectedQariId}
             onSendToWriting={handleSendToWriting}
             activeAudioKey={activeAudioKey}
             activeQueueSurahNo={activeQueueSurahNo}
@@ -532,6 +926,35 @@ export default function MushafTulisPage() {
             onCycleRepeatMode={handleCycleRepeatMode}
             onStartSurahQueue={handleStartSurahQueue}
             onToggleAudio={handleToggleAudio}
+            zenMode={zenMode}
+          />
+        ) : mode === "AUDIO" ? (
+          <MurottalAudioStudio
+            surahList={surahList}
+            listLoading={surahListLoading}
+            listError={surahListError}
+            activeSurahNo={activeFullSurahNo}
+            isAudioPlaying={isAudioPlaying}
+            currentTimeSec={audioCurrentTime}
+            durationSec={audioDuration}
+            playbackRate={playbackRate}
+            isMuted={isMuted}
+            repeatSurah={repeatSurah}
+            selectedQariId={selectedQariId}
+            onSelectQari={handleSelectQari}
+            onPlaySurah={(surah) => playFullSurah(surah)}
+            onTogglePlayPause={handleToggleFullSurahPlayPause}
+            onNextSurah={handleNextFullSurah}
+            onPrevSurah={handlePrevFullSurah}
+            onSeekTo={handleSeekAudio}
+            onChangePlaybackRate={setPlaybackRate}
+            onToggleMute={() => setIsMuted((prev) => !prev)}
+            onToggleRepeatSurah={() => setRepeatSurah((prev) => !prev)}
+            onReadSurah={(surahNo) => {
+              setZenMode(false);
+              setReaderInitialSurahNo(surahNo);
+              setMode("QURAN");
+            }}
             zenMode={zenMode}
           />
         ) : mode === "WRITING" ? (

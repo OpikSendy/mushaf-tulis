@@ -15,6 +15,7 @@ import {
   Volume2,
 } from "lucide-react";
 import type { RepeatMode } from "@/app/page";
+import { getQariById, type QariId } from "@/data/qaris";
 import { AudioTrack, AyatItem, SurahDetail, SurahSummary, WritingTarget } from "@/types/quran";
 
 export interface FullQuranReaderProps {
@@ -31,6 +32,8 @@ export interface FullQuranReaderProps {
     startIndex?: number,
   ) => void;
   onToggleAudio: (track: AudioTrack) => void;
+  selectedQariId?: QariId;
+  initialSurahNo?: number;
   zenMode?: boolean;
 }
 
@@ -53,13 +56,15 @@ export function FullQuranReader({
   onCycleRepeatMode,
   onStartSurahQueue,
   onToggleAudio,
+  selectedQariId = "05",
+  initialSurahNo = 1,
   zenMode = false,
 }: FullQuranReaderProps) {
   const [surahList, setSurahList] = useState<SurahSummary[]>([]);
   const [listLoading, setListLoading] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [selectedSurahNo, setSelectedSurahNo] = useState<number>(1);
+  const [selectedSurahNo, setSelectedSurahNo] = useState<number>(initialSurahNo);
   const [activeSurah, setActiveSurah] = useState<SurahDetail | null>(null);
   const [surahLoading, setSurahLoading] = useState<boolean>(true);
   const [surahError, setSurahError] = useState<string | null>(null);
@@ -401,12 +406,14 @@ export function FullQuranReader({
                         const activeAyat =
                           activeSurah.ayat.find((a) => a.nomorAyat === activeNo) ??
                           activeSurah.ayat[0];
-                        if (activeAyat?.audio?.["05"]) {
+                        const qariUrl = activeAyat?.audio?.[selectedQariId] ?? activeAyat?.audio?.["05"];
+                        if (qariUrl) {
+                          const qariProfile = getQariById(selectedQariId);
                           onToggleAudio({
                             key: `${activeSurah.nomor}:${activeAyat.nomorAyat}`,
                             title: `QS ${activeSurah.namaLatin} : ${activeAyat.nomorAyat}`,
-                            subtitle: "Misyari Rasyid Al-Afasy",
-                            url: activeAyat.audio["05"],
+                            subtitle: qariProfile.name,
+                            url: qariUrl,
                           });
                         }
                       } else {
