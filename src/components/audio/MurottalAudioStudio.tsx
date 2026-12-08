@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Check,
@@ -73,6 +73,106 @@ function buildWaveformHeights(surahNo: number): number[] {
   });
 }
 
+interface FlowingWaveformProps {
+  baseHeights: number[];
+  progressRatio: number;
+  isPlaying: boolean;
+  currentTimeSec: number;
+  durationSec: number;
+  onSeekRatio: (ratio: number) => void;
+}
+
+function FlowingWaveform({
+  baseHeights,
+  progressRatio,
+  isPlaying,
+  currentTimeSec,
+  durationSec,
+  onSeekRatio,
+}: FlowingWaveformProps) {
+  const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      baseHeights.forEach((h, idx) => {
+        const el = barRefs.current[idx];
+        if (el) el.style.height = `${h}%`;
+      });
+      return;
+    }
+
+    let rafId = 0;
+    const startMs = performance.now();
+
+    const animate = (nowMs: number) => {
+      const elapsed = (nowMs - startMs) / 1000;
+      const phase = elapsed * 3.4;
+
+      for (let i = 0; i < baseHeights.length; i++) {
+        const el = barRefs.current[i];
+        if (!el) continue;
+
+        const base = baseHeights[i];
+        // Traveling wave flowing from left to right + gentle secondary harmonic
+        const primaryWave = Math.sin(i * 0.36 - phase) * 24;
+        const secondaryWave = Math.cos(i * 0.21 - phase * 0.65) * 14;
+        const breathing = Math.sin(elapsed * 2.1 + i * 0.12) * 8;
+        const dynamicHeight = Math.max(
+          16,
+          Math.min(100, base * 0.68 + 20 + primaryWave + secondaryWave + breathing),
+        );
+        el.style.height = `${dynamicHeight.toFixed(1)}%`;
+      }
+
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    rafId = window.requestAnimationFrame(animate);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [isPlaying, baseHeights]);
+
+  return (
+    <div
+      role="slider"
+      aria-label="Posisi audio murottal"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(durationSec || 100)}
+      aria-valuenow={Math.round(currentTimeSec)}
+      tabIndex={0}
+      onClick={(e) => {
+        if (!durationSec || durationSec <= 0) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        onSeekRatio(ratio);
+      }}
+      className="flex h-12 cursor-pointer items-center gap-[3px]"
+    >
+      {baseHeights.map((heightPct, idx) => {
+        const barRatio = idx / (baseHeights.length - 1);
+        const isPlayed = barRatio <= progressRatio;
+        return (
+          <span
+            key={idx}
+            ref={(el) => {
+              barRefs.current[idx] = el;
+            }}
+            style={{ height: `${heightPct}%` }}
+            className={`flex-1 rounded-full ${
+              isPlaying ? "" : "transition-[height] duration-300 ease-out"
+            } transition-colors duration-150 ${
+              isPlayed
+                ? "bg-[#E6B86A]"
+                : "bg-[#497B6C]/55 hover:bg-[#5E9C89]/75"
+            }`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function MurottalAudioStudio({
   surahList,
   listLoading,
@@ -130,16 +230,6 @@ export function MurottalAudioStudio({
     if (!durationSec || durationSec <= 0 || activeSurahNo === null) return 0;
     return Math.max(0, Math.min(1, currentTimeSec / durationSec));
   }, [currentTimeSec, durationSec, activeSurahNo]);
-
-  const qariOptions = useMemo(
-    () =>
-      QARI_LIST.map((q) => ({
-        value: q.id,
-        label: q.name,
-        subLabel: q.country,
-      })),
-    [],
-  );
 
   const isCurrentSurahActive =
     currentSurah !== null && activeSurahNo === currentSurah.nomor;
@@ -228,61 +318,38 @@ export function MurottalAudioStudio({
                   </p>
                 </div>
 
-                {/* Qari Avatar + SanctuarySelect (Dark Surface Override) */}
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#C9A66B]/40 bg-[#253B32] text-[11px] font-bold text-[#F0D5A0]">
+                {/* Active Qari Badge (selection handled cleanly in Pilih Qari below) */}
+                <div
+                  data-testid="murottal-active-qari-badge"
+                  className="inline-flex flex-wrap items-center gap-2.5 rounded-2xl border border-white/10 bg-white/5 px-3 py-1.5"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#C9A66B]/40 bg-[#253B32] text-[10px] font-bold text-[#F0D5A0]">
                     {currentQari.initials}
                   </div>
-                  <SanctuarySelect
-                    ariaLabel="Pilih Qari Murottal"
-                    dataTestId="murottal-qari-select"
-                    value={selectedQariId}
-                    onChange={(val) => onSelectQari(val as QariId)}
-                    options={qariOptions}
-                    variant="field"
-                    triggerClassName="!border-white/15 !bg-[#1A2E27] !text-[#F4EFE4] hover:!border-[#7FD1B9]/50"
-                    menuClassName="w-64"
-                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#F4EFE4]">
+                      {currentQari.name}
+                    </p>
+                    <p className="text-[10px] text-[#9BB4A8]">
+                      {currentQari.styleNote}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Interactive Waveform Visualizer + Scrubber */}
+            {/* Flowing 60 FPS Waveform Visualizer + Scrubber */}
             <div className="mt-7 space-y-2.5">
-              <div
-                role="slider"
-                aria-label="Posisi audio murottal"
-                aria-valuemin={0}
-                aria-valuemax={Math.round(durationSec || 100)}
-                aria-valuenow={Math.round(currentTimeSec)}
-                tabIndex={0}
-                onClick={(e) => {
-                  if (!durationSec || durationSec <= 0) return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.max(
-                    0,
-                    Math.min(1, (e.clientX - rect.left) / rect.width),
-                  );
-                  onSeekTo(ratio * durationSec);
+              <FlowingWaveform
+                baseHeights={waveformHeights}
+                progressRatio={progressRatio}
+                isPlaying={isAudioPlaying && isCurrentSurahActive}
+                currentTimeSec={isCurrentSurahActive ? currentTimeSec : 0}
+                durationSec={durationSec}
+                onSeekRatio={(ratio) => {
+                  if (durationSec > 0) onSeekTo(ratio * durationSec);
                 }}
-                className="flex h-11 cursor-pointer items-center gap-[3px]"
-              >
-                {waveformHeights.map((heightPct, idx) => {
-                  const barRatio = idx / (WAVEFORM_BAR_COUNT - 1);
-                  const isPlayed = barRatio <= progressRatio;
-                  return (
-                    <span
-                      key={idx}
-                      style={{ height: `${heightPct}%` }}
-                      className={`flex-1 rounded-full transition-colors duration-150 ${
-                        isPlayed
-                          ? "bg-[#E6B86A]"
-                          : "bg-[#497B6C]/55 hover:bg-[#5E9C89]/75"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+              />
 
               {/* Smooth Range Scrubber */}
               <input
