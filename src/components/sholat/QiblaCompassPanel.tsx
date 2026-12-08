@@ -19,6 +19,7 @@ import {
   Radio,
 } from "lucide-react";
 import { DEFAULT_QIBLA_CITY, INDONESIAN_CITIES } from "@/data/indonesianCities";
+import { SanctuarySelect } from "@/components/ui/SanctuarySelect";
 import {
   getSelectedCityIdSnapshot,
   getServerCityIdSnapshot,
@@ -210,8 +211,8 @@ export function QiblaCompassPanel({ onLocationSummaryChange }: QiblaCompassPanel
     };
   }, [shouldAttachOrientationListeners]);
 
-  const handleCityChange = useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedCityId(event.target.value);
+  const handleCityChange = useCallback((nextCityId: string) => {
+    setSelectedCityId(nextCityId);
     setGpsCoords(null);
     setGpsNotice(null);
   }, []);
@@ -344,19 +345,23 @@ export function QiblaCompassPanel({ onLocationSummaryChange }: QiblaCompassPanel
             >
               Pilih Kota Indonesia
             </label>
-            <select
+            <SanctuarySelect
               id="qibla-city-select"
-              data-testid="qibla-city-select"
+              ariaLabel="Pilih Kota Indonesia"
+              dataTestId="qibla-city-select"
               value={selectedCityId}
               onChange={handleCityChange}
-              className="h-10 w-full rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--border-ornament)] focus:ring-2 focus:ring-[var(--border-ornament)]/30"
-            >
-              {INDONESIAN_CITIES.map((city) => (
-                <option key={city.id} value={city.id}>
-                  {city.name} ({city.province})
-                </option>
-              ))}
-            </select>
+              options={INDONESIAN_CITIES.map((city) => ({
+                value: city.id,
+                label: `${city.name} (${city.province})`,
+              }))}
+              searchable
+              searchPlaceholder="Cari kota..."
+              variant="field"
+              className="w-full"
+              triggerClassName="h-10 w-full"
+              menuClassName="w-full"
+            />
           </div>
 
           <div className="flex flex-col justify-end">

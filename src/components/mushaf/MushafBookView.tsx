@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { JUZ_START_PAGES } from "@/data/juzPages";
+import { SanctuarySelect } from "@/components/ui/SanctuarySelect";
 import {
   AudioTrack,
   MushafPageData,
@@ -545,25 +546,28 @@ export function MushafBookView({
       {!zenMode && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1.5 shadow-[0_4px_20px_-8px_rgba(28,25,23,0.06)] transition-colors duration-500 sm:px-3.5">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <select
-              aria-label="Pilih Juz"
-              value={
+            <SanctuarySelect
+              ariaLabel="Pilih Juz"
+              dataTestId="mushaf-juz-select"
+              value={String(
                 JUZ_START_PAGES.slice()
                   .reverse()
-                  .find((j) => mobilePageNo >= j.startPage)?.juz ?? 1
-              }
-              onChange={(e) => {
-                const found = JUZ_START_PAGES.find((j) => j.juz === Number(e.target.value));
+                  .find((j) => mobilePageNo >= j.startPage)?.juz ?? 1,
+              )}
+              onChange={(nextVal) => {
+                const found = JUZ_START_PAGES.find((j) => j.juz === Number(nextVal));
                 if (found) goToPage(found.startPage);
               }}
-              className="max-w-[175px] truncate rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none sm:max-w-none sm:px-2.5"
-            >
-              {JUZ_START_PAGES.map((j) => (
-                <option key={j.juz} value={j.juz}>
-                  {j.label} (Hal {j.startPage})
-                </option>
-              ))}
-            </select>
+              options={JUZ_START_PAGES.map((j) => ({
+                value: String(j.juz),
+                label: `${j.label} (Hal ${j.startPage})`,
+              }))}
+              searchable
+              searchPlaceholder="Cari juz atau surah..."
+              variant="field"
+              triggerClassName="max-w-[190px] sm:max-w-[260px]"
+              menuClassName="w-72"
+            />
 
             <form
               onSubmit={(e) => {

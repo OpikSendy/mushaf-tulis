@@ -6,12 +6,12 @@ import {
   BookMarked,
   BookOpen,
   CalendarDays,
-  ChevronDown,
   Compass,
   MapPin,
   PenTool,
   X,
 } from "lucide-react";
+import { SanctuarySelect } from "@/components/ui/SanctuarySelect";
 import { DEFAULT_QIBLA_CITY, INDONESIAN_CITIES } from "@/data/indonesianCities";
 import {
   getServerCityIdSnapshot,
@@ -150,6 +150,16 @@ export function PrayerHomeDashboard({
   const sunPoint = useMemo(() => evalArcPoint(sunArcT), [sunArcT]);
   const passedArcPath = useMemo(() => buildPartialArcPath(sunArcT), [sunArcT]);
 
+  const cityOptions = useMemo(
+    () =>
+      INDONESIAN_CITIES.map((city) => ({
+        value: city.id,
+        label: `Kota ${city.name}`,
+        subLabel: city.province,
+      })),
+    [],
+  );
+
   const isNightTheme = atmosphere === "night";
 
   return (
@@ -165,27 +175,21 @@ export function PrayerHomeDashboard({
             {/* Left Column: City Selector, Date, Countdown, Full Schedule Link */}
             <div className="flex flex-col items-start justify-between gap-5">
               <div className="space-y-1.5">
-                <div className="relative inline-flex items-center">
-                  <MapPin className="pointer-events-none h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
-                  <select
-                    aria-label="Pilih Kota Waktu Sholat"
-                    data-testid="home-city-select"
-                    value={selectedCity.id}
-                    onChange={(e) => setSelectedCityId(e.target.value)}
-                    className="cursor-pointer appearance-none bg-transparent py-1 pr-6 pl-2 text-base font-semibold text-[var(--text-primary)] outline-none transition-colors hover:text-[var(--accent-emerald)]"
-                  >
-                    {INDONESIAN_CITIES.map((city) => (
-                      <option
-                        key={city.id}
-                        value={city.id}
-                        className="bg-[var(--bg-paper)] text-[var(--text-primary)]"
-                      >
-                        Kota {city.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none -ml-5 h-4 w-4 text-[var(--text-muted)]" />
-                </div>
+                <SanctuarySelect
+                  ariaLabel="Pilih Kota Waktu Sholat"
+                  dataTestId="home-city-select"
+                  value={selectedCity.id}
+                  onChange={setSelectedCityId}
+                  options={cityOptions}
+                  searchable
+                  searchPlaceholder="Cari kota..."
+                  variant="ghost"
+                  leadingIcon={
+                    <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                  }
+                  triggerClassName="-ml-2"
+                  menuClassName="w-64"
+                />
 
                 <p className="text-xs text-[var(--text-muted)] sm:text-[13px]">
                   {schedule ? (
