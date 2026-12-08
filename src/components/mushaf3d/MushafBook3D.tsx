@@ -885,32 +885,7 @@ export function MushafBook3D({
         flipCompletedRef.current = false;
 
         if (flipDirection === "next") {
-          // Right-to-left: Right base reveals incoming right; Left base keeps outgoing left
-          activeRightTexRef.current = nextRight.entry;
-          activeLeftTexRef.current = prevLeft.entry;
-
-          if (rightPageMatRef.current) {
-            rightPageMatRef.current.map = nextRight.entry.texture;
-            rightPageMatRef.current.emissiveMap = nextRight.entry.texture;
-            rightPageMatRef.current.needsUpdate = true;
-          }
-          if (leftPageMatRef.current) {
-            leftPageMatRef.current.map = prevLeft.entry.texture;
-            leftPageMatRef.current.emissiveMap = prevLeft.entry.texture;
-            leftPageMatRef.current.needsUpdate = true;
-          }
-          if (flipFrontMatRef.current) {
-            flipFrontMatRef.current.map = prevRight.entry.texture;
-            flipFrontMatRef.current.emissiveMap = prevRight.entry.texture;
-            flipFrontMatRef.current.needsUpdate = true;
-          }
-          if (flipBackMatRef.current) {
-            flipBackMatRef.current.map = nextLeft.entry.texture;
-            flipBackMatRef.current.emissiveMap = nextLeft.entry.texture;
-            flipBackMatRef.current.needsUpdate = true;
-          }
-        } else {
-          // Left-to-right: Left base reveals incoming left; Right base keeps outgoing right
+          // Arabic RTL Mushaf next spread: turn left leaf from LEFT to RIGHT (revealing nextLeft underneath)
           activeRightTexRef.current = prevRight.entry;
           activeLeftTexRef.current = nextLeft.entry;
 
@@ -934,6 +909,31 @@ export function MushafBook3D({
             flipBackMatRef.current.emissiveMap = prevLeft.entry.texture;
             flipBackMatRef.current.needsUpdate = true;
           }
+        } else {
+          // Arabic RTL Mushaf prev spread: turn right leaf from RIGHT to LEFT (revealing nextRight underneath)
+          activeRightTexRef.current = nextRight.entry;
+          activeLeftTexRef.current = prevLeft.entry;
+
+          if (rightPageMatRef.current) {
+            rightPageMatRef.current.map = nextRight.entry.texture;
+            rightPageMatRef.current.emissiveMap = nextRight.entry.texture;
+            rightPageMatRef.current.needsUpdate = true;
+          }
+          if (leftPageMatRef.current) {
+            leftPageMatRef.current.map = prevLeft.entry.texture;
+            leftPageMatRef.current.emissiveMap = prevLeft.entry.texture;
+            leftPageMatRef.current.needsUpdate = true;
+          }
+          if (flipFrontMatRef.current) {
+            flipFrontMatRef.current.map = prevRight.entry.texture;
+            flipFrontMatRef.current.emissiveMap = prevRight.entry.texture;
+            flipFrontMatRef.current.needsUpdate = true;
+          }
+          if (flipBackMatRef.current) {
+            flipBackMatRef.current.map = nextLeft.entry.texture;
+            flipBackMatRef.current.emissiveMap = nextLeft.entry.texture;
+            flipBackMatRef.current.needsUpdate = true;
+          }
         }
 
         if (flipGroupRef.current) {
@@ -955,18 +955,6 @@ export function MushafBook3D({
         textureCache.setPinnedKeys(pinnedKeys);
 
         if (activeFlipDirRef.current === "next") {
-          activeRightTexRef.current = nextRight.entry;
-          if (rightPageMatRef.current) {
-            rightPageMatRef.current.map = nextRight.entry.texture;
-            rightPageMatRef.current.emissiveMap = nextRight.entry.texture;
-            rightPageMatRef.current.needsUpdate = true;
-          }
-          if (flipBackMatRef.current) {
-            flipBackMatRef.current.map = nextLeft.entry.texture;
-            flipBackMatRef.current.emissiveMap = nextLeft.entry.texture;
-            flipBackMatRef.current.needsUpdate = true;
-          }
-        } else {
           activeLeftTexRef.current = nextLeft.entry;
           if (leftPageMatRef.current) {
             leftPageMatRef.current.map = nextLeft.entry.texture;
@@ -977,6 +965,18 @@ export function MushafBook3D({
             flipFrontMatRef.current.map = nextRight.entry.texture;
             flipFrontMatRef.current.emissiveMap = nextRight.entry.texture;
             flipFrontMatRef.current.needsUpdate = true;
+          }
+        } else {
+          activeRightTexRef.current = nextRight.entry;
+          if (rightPageMatRef.current) {
+            rightPageMatRef.current.map = nextRight.entry.texture;
+            rightPageMatRef.current.emissiveMap = nextRight.entry.texture;
+            rightPageMatRef.current.needsUpdate = true;
+          }
+          if (flipBackMatRef.current) {
+            flipBackMatRef.current.map = nextLeft.entry.texture;
+            flipBackMatRef.current.emissiveMap = nextLeft.entry.texture;
+            flipBackMatRef.current.needsUpdate = true;
           }
         }
       } else {
@@ -1108,8 +1108,8 @@ export function MushafBook3D({
       const endAngle = Math.PI - REKAL_DIMENSIONS.vAngleRad;
       const angle =
         activeFlipDirRef.current === "next"
-          ? THREE.MathUtils.lerp(startAngle, endAngle, eased)
-          : THREE.MathUtils.lerp(endAngle, startAngle, eased);
+          ? THREE.MathUtils.lerp(endAngle, startAngle, eased)
+          : THREE.MathUtils.lerp(startAngle, endAngle, eased);
 
       flipGroupRef.current.rotation.z = angle;
 
@@ -1119,7 +1119,7 @@ export function MushafBook3D({
       const archScale =
         Math.cos(angle) / Math.cos(REKAL_DIMENSIONS.vAngleRad);
       const archBlend = 1 - midWave * 0.65;
-      const dirSign = activeFlipDirRef.current === "next" ? 1 : -1;
+      const dirSign = activeFlipDirRef.current === "next" ? -1 : 1;
 
       deformFlipSheetMesh(
         flipFrontMeshRef.current,

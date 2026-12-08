@@ -872,9 +872,9 @@ export function MushafBookView({
       <div
         className={`hidden flex-1 min-h-0 flex-col rounded-[22px] border border-[var(--book-cover-border)] bg-[var(--book-cover)] p-1.5 shadow-[0_14px_40px_-14px_rgba(28,25,23,0.18)] transition-all duration-300 sm:p-2 lg:flex ${
           flipDirection === "next"
-            ? "-translate-x-1 opacity-90"
+            ? "translate-x-1 opacity-90"
             : flipDirection === "prev"
-              ? "translate-x-1 opacity-90"
+              ? "-translate-x-1 opacity-90"
               : "translate-x-0 opacity-100"
         }`}
       >
