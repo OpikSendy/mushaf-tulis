@@ -1,8 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import dynamic from "next/dynamic";
 import {
+  BookOpen,
   Bookmark,
+  Box,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -11,8 +20,12 @@ import {
   Play,
   X,
 } from "lucide-react";
-import { JUZ_START_PAGES } from "@/data/juzPages";
+import type { ReadingAtmosphere } from "@/app/page";
 import { SanctuarySelect } from "@/components/ui/SanctuarySelect";
+import { JUZ_START_PAGES } from "@/data/juzPages";
+import { DEFAULT_QARI_ID, getQariById, type QariId } from "@/data/qaris";
+import { buildAyatAudioUrl } from "@/lib/mushaf3dTextures";
+import type { Mushaf3DViewMode } from "@/types/mushaf3d";
 import {
   AudioTrack,
   MushafPageData,
@@ -21,10 +34,32 @@ import {
   WritingTarget,
 } from "@/types/quran";
 
+const Mushaf3DStudio = dynamic(
+  () => import("@/components/mushaf3d/Mushaf3DStudio"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-1 min-h-[460px] w-full flex-col items-center justify-center gap-3 rounded-[22px] border border-[var(--book-cover-border)] bg-[var(--bg-paper)] p-6 text-center shadow-[0_14px_40px_-14px_rgba(28,25,23,0.18)]">
+        <Loader2 className="h-7 w-7 animate-spin text-[var(--accent-emerald)]" />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">
+            Menyiapkan Studio Mushaf 3D...
+          </p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Menata rekal kayu &amp; halaman Mushaf Madinah 15 baris
+          </p>
+        </div>
+      </div>
+    ),
+  },
+);
+
 export interface MushafBookViewProps {
   onSendToWriting: (target: WritingTarget) => void;
   activeAudioKey: string | null;
   onToggleAudio: (track: AudioTrack) => void;
+  atmosphere?: ReadingAtmosphere;
+  selectedQariId?: QariId;
   zenMode?: boolean;
 }
 
@@ -35,6 +70,35 @@ interface ChapterInfo {
 }
 
 const RIBBON_STORAGE_KEY = "mushaf-tulis-book-ribbon-v1";
+const RIBBON_EVENT = "mushaf-tulis-book-ribbon-change";
+
+function subscribeRibbon(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(RIBBON_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(RIBBON_EVENT, callback);
+  };
+}
+
+function getRibbonSnapshot(): number {
+  try {
+    const saved = localStorage.getItem(RIBBON_STORAGE_KEY);
+    if (saved) {
+      const parsed = Number(saved);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 604) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return 1;
+}
+
+function getServerRibbonSnapshot(): number {
+  return 1;
+}
 
 function toArabicIndic(num: number): string {
   const digits = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -212,14 +276,26 @@ export function MushafBookView({
   onSendToWriting,
   activeAudioKey,
   onToggleAudio,
+  atmosphere = "warm",
+  selectedQariId = DEFAULT_QARI_ID,
   zenMode = false,
 }: MushafBookViewProps) {
-  // Desktop 2-page spread uses rightPageNo (odd) + leftPageNo (rightPageNo + 1)
+  const ribbonPage = useSyncExternalStore(
+    subscribeRibbon,
+    getRibbonSnapshot,
+    getServerRibbonSnapshot,
+  );
+
+  // Desktop / 3D 2-page spread uses rightPageNo (odd) + leftPageNo (rightPageNo + 1)
   // Mobile 1-page comfort mode uses mobilePageNo (1..604)
-  const [rightPageNo, setRightPageNo] = useState<number>(1);
-  const [mobilePageNo, setMobilePageNo] = useState<number>(1);
-  const [ribbonPage, setRibbonPage] = useState<number>(1);
-  const [pageInput, setPageInput] = useState<string>("1");
+  const [navPage, setNavPage] = useState<number | null>(null);
+  const [pageInputDraft, setPageInputDraft] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<Mushaf3DViewMode>("2d");
+
+  const mobilePageNo = navPage ?? ribbonPage;
+  const rightPageNo = mobilePageNo % 2 === 0 ? mobilePageNo - 1 : mobilePageNo;
+  const leftPageNo = rightPageNo + 1;
+  const pageInput = pageInputDraft ?? String(mobilePageNo);
 
   const [rightData, setRightData] = useState<MushafPageData | null>(null);
   const [leftData, setLeftData] = useState<MushafPageData | null>(null);
@@ -227,35 +303,20 @@ export function MushafBookView({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
+  const [flipVersion, setFlipVersion] = useState<number>(0);
 
   const [selectedVerse, setSelectedVerse] = useState<MushafVerseMeta | null>(null);
   const cacheRef = useRef<Map<number, MushafPageData>>(new Map());
   const touchStartXRef = useRef<number | null>(null);
+  const flipTimeoutRef = useRef<number | null>(null);
 
-  const leftPageNo = rightPageNo + 1;
-
-  // Load saved ribbon page & chapter metadata
+  // Load chapter metadata (ribbonPage is hydrated via useSyncExternalStore)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(RIBBON_STORAGE_KEY);
-      if (saved) {
-        const parsed = Number(saved);
-        if (parsed >= 1 && parsed <= 604) {
-          const oddStart = parsed % 2 === 0 ? parsed - 1 : parsed;
-          setRibbonPage(parsed);
-          setRightPageNo(oddStart);
-          setMobilePageNo(parsed);
-          setPageInput(String(parsed));
-        }
-      }
-    } catch {
-      // Ignore
-    }
-
+    let cancelled = false;
     fetch("https://api.quran.com/api/v4/chapters?language=id")
       .then((r) => r.json())
       .then((json) => {
-        if (Array.isArray(json?.chapters)) {
+        if (!cancelled && Array.isArray(json?.chapters)) {
           const map: Record<number, ChapterInfo> = {};
           for (const ch of json.chapters) {
             map[ch.id] = {
@@ -268,12 +329,26 @@ export function MushafBookView({
         }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flipTimeoutRef.current !== null) {
+        window.clearTimeout(flipTimeoutRef.current);
+      }
+    };
   }, []);
 
   // Load current 2-page spread + prefetch next spread
   useEffect(() => {
     let cancelled = false;
     async function loadSpread() {
+      await Promise.resolve();
+      if (cancelled) return;
+
       const cachedR = cacheRef.current.get(rightPageNo);
       const cachedL = cacheRef.current.get(leftPageNo);
       if (cachedR && cachedL) {
@@ -326,18 +401,61 @@ export function MushafBookView({
     };
   }, [rightPageNo, leftPageNo]);
 
-  const goToPage = useCallback((targetPage: number, dir?: "next" | "prev") => {
-    const clamped = Math.max(1, Math.min(604, targetPage));
-    const oddStart = clamped % 2 === 0 ? clamped - 1 : clamped;
-    if (dir) {
-      setFlipDirection(dir);
-      setTimeout(() => setFlipDirection(null), 220);
-    }
-    setRightPageNo(oddStart);
-    setMobilePageNo(clamped);
-    setPageInput(String(clamped));
-    setSelectedVerse(null);
+  const goToPage = useCallback(
+    (targetPage: number, dir?: "next" | "prev") => {
+      const clamped = Math.max(1, Math.min(604, targetPage));
+      const nextNav = viewMode === "3d" && clamped % 2 === 0 ? clamped - 1 : clamped;
+      if (flipTimeoutRef.current !== null) {
+        window.clearTimeout(flipTimeoutRef.current);
+        flipTimeoutRef.current = null;
+      }
+      if (dir) {
+        setFlipDirection(dir);
+        if (viewMode === "2d") {
+          flipTimeoutRef.current = window.setTimeout(() => {
+            setFlipDirection(null);
+            flipTimeoutRef.current = null;
+          }, 220);
+        } else {
+          setFlipVersion((prev) => prev + 1);
+        }
+      } else {
+        setFlipDirection(null);
+      }
+      setNavPage(nextNav);
+      setPageInputDraft(null);
+      setSelectedVerse(null);
+      const nextRightPageNo = nextNav % 2 === 0 ? nextNav - 1 : nextNav;
+      const nextLeftPageNo = nextRightPageNo + 1;
+      setRightData(cacheRef.current.get(nextRightPageNo) ?? null);
+      setLeftData(cacheRef.current.get(nextLeftPageNo) ?? null);
+    },
+    [viewMode],
+  );
+
+  const handleFlipComplete = useCallback(() => {
+    setFlipDirection(null);
   }, []);
+
+  const handleSwitchViewMode = useCallback(
+    (nextMode: Mushaf3DViewMode) => {
+      if (flipTimeoutRef.current !== null) {
+        window.clearTimeout(flipTimeoutRef.current);
+        flipTimeoutRef.current = null;
+      }
+      setFlipDirection(null);
+      setSelectedVerse(null);
+      if (nextMode === "3d") {
+        // Align spread start (odd rightPageNo) & keep mobilePageNo synchronized
+        setNavPage(rightPageNo);
+        setPageInputDraft(null);
+      } else {
+        setNavPage((prev) => prev ?? rightPageNo);
+      }
+      setViewMode(nextMode);
+    },
+    [rightPageNo],
+  );
 
   const goNextDesktop = useCallback(() => {
     if (rightPageNo < 603) goToPage(rightPageNo + 2, "next");
@@ -356,6 +474,7 @@ export function MushafBookView({
   }, [mobilePageNo, goToPage]);
 
   useEffect(() => {
+    if (viewMode !== "2d") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         document.activeElement?.tagName === "INPUT" ||
@@ -369,19 +488,28 @@ export function MushafBookView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goNextDesktop, goPrevDesktop]);
+  }, [viewMode, goNextDesktop, goPrevDesktop]);
 
-  const toggleRibbon = (targetPage: number) => {
-    setRibbonPage(targetPage);
-    try {
-      localStorage.setItem(RIBBON_STORAGE_KEY, String(targetPage));
-    } catch {
-      // Ignore
-    }
-  };
+  const toggleRibbon = useCallback(
+    (targetPage: number) => {
+      setNavPage((prev) => prev ?? mobilePageNo);
+      try {
+        localStorage.setItem(RIBBON_STORAGE_KEY, String(targetPage));
+      } catch {
+        // Ignore
+      }
+      window.dispatchEvent(new Event(RIBBON_EVENT));
+    },
+    [mobilePageNo],
+  );
 
-  const selectedAudioKey = selectedVerse ? `mushaf-ayah-${selectedVerse.id}` : null;
-  const isSelectedPlaying = Boolean(selectedAudioKey && activeAudioKey === selectedAudioKey);
+  const activeQari = getQariById(selectedQariId);
+  const selectedAudioKey = selectedVerse
+    ? `mushaf-ayah-${selectedVerse.id}-${selectedQariId}`
+    : null;
+  const isSelectedPlaying = Boolean(
+    selectedAudioKey && activeAudioKey === selectedAudioKey,
+  );
   const activeChapter = selectedVerse ? chapters[selectedVerse.surahNumber] : null;
 
   // Desktop 15-Line Madinah Page Renderer (natural inline text-justify + tight end markers)
@@ -532,8 +660,13 @@ export function MushafBookView({
     );
   };
 
+  const syncedRightData =
+    rightData && rightData.pageNumber === rightPageNo ? rightData : null;
+  const syncedLeftData =
+    leftData && leftData.pageNumber === leftPageNo ? leftData : null;
+
   // Mobile Pilihan A (Responsive Comfort): 1 Page at a time, large 22-24px readable Arabic flow
-  const activeMobileData = mobilePageNo % 2 === 1 ? rightData : leftData;
+  const activeMobileData = mobilePageNo % 2 === 1 ? syncedRightData : syncedLeftData;
   const mobileSurahLabel = activeMobileData?.surahNumbers
     .map((num) => chapters[num]?.nameArabic ?? `سورة ${toArabicIndic(num)}`)
     .join(" · ");
@@ -585,7 +718,7 @@ export function MushafBookView({
                 min={1}
                 max={604}
                 value={pageInput}
-                onChange={(e) => setPageInput(e.target.value)}
+                onChange={(e) => setPageInputDraft(e.target.value)}
                 className="w-12 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-1.5 py-1 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-emerald)] focus:outline-none sm:w-14 sm:px-2"
               />
               <span className="font-mono text-[11px] text-[var(--text-muted)]">/604</span>
@@ -608,61 +741,132 @@ export function MushafBookView({
             </button>
           </div>
 
-          {/* Desktop 2-Page Turn Controls */}
-          <div className="hidden items-center gap-1.5 lg:flex">
-            <button
-              type="button"
-              onClick={goNextDesktop}
-              disabled={rightPageNo >= 603}
-              title="Halaman Berikutnya (←)"
-              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-35"
+          {/* View Mode Segmented Toggle (2D / 3D) + Spread Turn Controls */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div
+              role="group"
+              aria-label="Mode Tampilan Mushaf"
+              className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-muted)] p-0.5"
             >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Berikutnya</span>
-            </button>
-            <button
-              type="button"
-              onClick={goPrevDesktop}
-              disabled={rightPageNo <= 1}
-              title="Halaman Sebelumnya (→)"
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] disabled:opacity-35"
-            >
-              <span>Sebelumnya</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+              <button
+                type="button"
+                data-testid="mushaf-mode-2d"
+                onClick={() => handleSwitchViewMode("2d")}
+                aria-pressed={viewMode === "2d"}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all duration-200 ${
+                  viewMode === "2d"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-emerald)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Mode 2D</span>
+              </button>
+              <button
+                type="button"
+                data-testid="mushaf-mode-3d"
+                onClick={() => handleSwitchViewMode("3d")}
+                aria-pressed={viewMode === "3d"}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all duration-200 ${
+                  viewMode === "3d"
+                    ? "bg-[var(--bg-paper)] text-[var(--accent-gold)] shadow-xs ring-1 ring-[var(--border-ornament)]/50"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Box className="h-3.5 w-3.5" />
+                <span>Mode 3D</span>
+              </button>
+            </div>
 
-          {/* Mobile 1-Page Turn Controls */}
-          <div className="flex items-center gap-1.5 lg:hidden">
-            <button
-              type="button"
-              onClick={goNextMobile}
-              disabled={mobilePageNo >= 604}
-              aria-label="Halaman Berikutnya"
-              className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-35"
+            {/* 2-Page Spread Turn Controls (all breakpoints in 3D, lg+ in 2D) */}
+            <div
+              className={`items-center gap-1.5 ${
+                viewMode === "3d" ? "flex" : "hidden lg:flex"
+              }`}
             >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Lanjut</span>
-            </button>
-            <button
-              type="button"
-              onClick={goPrevMobile}
-              disabled={mobilePageNo <= 1}
-              aria-label="Halaman Sebelumnya"
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-35"
-            >
-              <span>Balik</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={goNextDesktop}
+                disabled={rightPageNo >= 603}
+                title="Halaman Berikutnya (←)"
+                className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-35"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>Berikutnya</span>
+              </button>
+              <button
+                type="button"
+                onClick={goPrevDesktop}
+                disabled={rightPageNo <= 1}
+                title="Halaman Sebelumnya (→)"
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] disabled:opacity-35"
+              >
+                <span>Sebelumnya</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Mobile 1-Page Turn Controls (2D mode only on < lg) */}
+            {viewMode === "2d" && (
+              <div className="flex items-center gap-1.5 lg:hidden">
+                <button
+                  type="button"
+                  onClick={goNextMobile}
+                  disabled={mobilePageNo >= 604}
+                  aria-label="Halaman Berikutnya"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span>Lanjut</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={goPrevMobile}
+                  disabled={mobilePageNo <= 1}
+                  aria-label="Halaman Sebelumnya"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-paper)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-35"
+                >
+                  <span>Balik</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {error && (
-        <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 p-2 text-center text-xs text-red-700">
-          {error}
-        </div>
-      )}
+      {viewMode === "3d" ? (
+        <Mushaf3DStudio
+          rightPageNo={rightPageNo}
+          leftPageNo={leftPageNo}
+          rightData={syncedRightData}
+          leftData={syncedLeftData}
+          chapters={chapters}
+          loading={loading}
+          error={error}
+          ribbonPage={ribbonPage}
+          atmosphere={atmosphere}
+          selectedQariId={selectedQariId}
+          activeAudioKey={activeAudioKey}
+          zenMode={zenMode}
+          onGoToPage={goToPage}
+          onNextSpread={goNextDesktop}
+          onPrevSpread={goPrevDesktop}
+          onToggleRibbon={toggleRibbon}
+          onSwitchTo2D={() => handleSwitchViewMode("2d")}
+          onToggleAudio={onToggleAudio}
+          onSendToWriting={onSendToWriting}
+          flipDirection={flipDirection}
+          flipVersion={flipVersion}
+          onFlipComplete={handleFlipComplete}
+        />
+      ) : (
+        <>
+          {error && (
+            <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 p-2 text-center text-xs text-red-700">
+              {error}
+            </div>
+          )}
 
       {/* DESKTOP (lg+): Full-Screen 2-Page 15-Line Madinah Mushaf Spread */}
       <div
@@ -676,8 +880,8 @@ export function MushafBookView({
       >
         <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[var(--border-ornament)]/35 p-0.5">
           <div className="grid flex-1 min-h-0 grid-cols-2 overflow-hidden rounded-xl">
-            {renderDesktop15LinePage(leftData, "left")}
-            {renderDesktop15LinePage(rightData, "right")}
+            {renderDesktop15LinePage(syncedLeftData, "left")}
+            {renderDesktop15LinePage(syncedRightData, "right")}
           </div>
         </div>
       </div>
@@ -823,10 +1027,14 @@ export function MushafBookView({
               type="button"
               onClick={() =>
                 onToggleAudio({
-                  key: `mushaf-ayah-${selectedVerse.id}`,
+                  key: `mushaf-ayah-${selectedVerse.id}-${selectedQariId}`,
                   title: `QS ${activeChapter?.nameSimple ?? selectedVerse.surahNumber} : ${selectedVerse.verseNumber}`,
-                  subtitle: `Hal ${selectedVerse.pageNumber} · Misyari Rasyid Al-Afasy`,
-                  url: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${selectedVerse.id}.mp3`,
+                  subtitle: `Hal ${selectedVerse.pageNumber} · ${activeQari.name}`,
+                  url: buildAyatAudioUrl(
+                    selectedVerse.surahNumber,
+                    selectedVerse.verseNumber,
+                    selectedQariId,
+                  ),
                 })
               }
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
@@ -867,6 +1075,8 @@ export function MushafBookView({
         <p className="hidden shrink-0 text-center font-mono text-[11px] text-[var(--text-muted)] lg:block">
           Mushaf 15 Baris Standar Madinah · Klik kata/ayat untuk terjemahan, audio, atau latihan tulis
         </p>
+      )}
+        </>
       )}
     </div>
   );

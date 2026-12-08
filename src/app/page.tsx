@@ -418,7 +418,11 @@ export default function MushafTulisPage() {
 
   const handleToggleAudio = useCallback(
     (track: AudioTrack) => {
-      if (activeTrack?.key === track.key && audioRef.current) {
+      if (
+        activeTrack?.key === track.key &&
+        activeTrack?.url === track.url &&
+        audioRef.current
+      ) {
         if (isAudioPlaying) {
           audioRef.current.pause();
           setIsAudioPlaying(false);
@@ -442,7 +446,7 @@ export default function MushafTulisPage() {
       audio.onerror = () => setIsAudioPlaying(false);
       audio.play().catch(() => setIsAudioPlaying(false));
     },
-    [activeTrack?.key, isAudioPlaying],
+    [activeTrack?.key, activeTrack?.url, isAudioPlaying],
   );
 
   const playFullSurah = useCallback(
@@ -911,6 +915,8 @@ export default function MushafTulisPage() {
             onSendToWriting={handleSendToWriting}
             activeAudioKey={activeAudioKey}
             onToggleAudio={handleToggleAudio}
+            atmosphere={atmosphere}
+            selectedQariId={selectedQariId}
             zenMode={zenMode}
           />
         ) : mode === "QURAN" ? (
