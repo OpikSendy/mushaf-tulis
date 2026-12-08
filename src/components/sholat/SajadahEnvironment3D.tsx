@@ -10,6 +10,7 @@ import {
   getSanctuaryFloorTexture,
   type PrayerAtmosphere,
 } from "@/lib/prayerGeometryCache";
+import { SanctuaryFireflies3D } from "@/components/shared/SanctuaryFireflies3D";
 
 interface SajadahEnvironment3DProps {
   atmosphere: PrayerAtmosphere;
@@ -243,6 +244,17 @@ export function SajadahEnvironment3D({
           />
         </mesh>
       </group>
+
+      {/* Atmospheric Fireflies around the Sajadah (Sepia + Night Emerald & Gold) */}
+      <SanctuaryFireflies3D
+        atmosphere={atmosphere}
+        count={44}
+        radiusMin={1.15}
+        radiusMax={2.55}
+        heightMin={0.22}
+        heightMax={1.85}
+        centerZ={0}
+      />
     </group>
   );
 }

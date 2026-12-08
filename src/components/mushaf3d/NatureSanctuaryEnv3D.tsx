@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ReadingAtmosphere } from "@/app/page";
 import type { NatureSanctuaryEnv3DProps } from "@/types/mushaf3d";
+import { SanctuaryFireflies3D } from "@/components/shared/SanctuaryFireflies3D";
 
 // Session-level caches (never disposed on component unmount for React 19 StrictMode & tab switches)
 const envGeometryCache = new Map<string, THREE.BufferGeometry>();
@@ -27,19 +28,6 @@ function getOrCreateEnvGeometry(
   return created;
 }
 
-const MOTE_COUNT = 44;
-const MOTE_SEEDS = new Float32Array(MOTE_COUNT * 4);
-for (let i = 0; i < MOTE_COUNT; i++) {
-  // Deterministic golden-angle / pseudo-random distribution around the sanctuary
-  const angle = i * 2.3999632;
-  const radius = 0.42 + ((i * 37) % 100) * 0.014;
-  MOTE_SEEDS[i * 4 + 0] = Math.cos(angle) * radius;
-  MOTE_SEEDS[i * 4 + 1] = 0.16 + ((i * 53) % 100) * 0.0075;
-  MOTE_SEEDS[i * 4 + 2] = Math.sin(angle) * radius - 0.18;
-  MOTE_SEEDS[i * 4 + 3] = (i * 0.71) % (Math.PI * 2);
-}
-
-const SCRATCH_DUMMY = new THREE.Object3D();
 
 interface EnvAtmospherePalette {
   skyBg: string;
@@ -621,11 +609,6 @@ function getLanternStrutGeometry(): THREE.BufferGeometry {
   });
 }
 
-function getDustMoteGeometry(): THREE.BufferGeometry {
-  return getOrCreateEnvGeometry("env_sepia_mote", () => {
-    return new THREE.SphereGeometry(0.0065, 6, 6);
-  });
-}
 
 function getCourtyardParapetGeometry(): THREE.BufferGeometry {
   return getOrCreateEnvGeometry("env_courtyard_parapet_124_136", () => {
@@ -896,7 +879,6 @@ export function NatureSanctuaryEnv3D({
   const oliveTuftSmallGeo = useMemo(() => getOliveTuftGeometry(0.066), []);
   const crescentMoonGeo = useMemo(() => getCrescentMoonGeometry(), []);
   const starfieldGeo = useMemo(() => getStarfieldGeometry(), []);
-  const moteGeo = useMemo(() => getDustMoteGeometry(), []);
 
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
@@ -906,26 +888,8 @@ export function NatureSanctuaryEnv3D({
   const lanternLight2Ref = useRef<THREE.PointLight>(null);
   const lanternCore1Ref = useRef<THREE.MeshStandardMaterial>(null);
   const lanternCore2Ref = useRef<THREE.MeshStandardMaterial>(null);
-  const motesRef = useRef<THREE.InstancedMesh>(null);
 
   const dimMixRef = useRef<number>(dimmed ? 1 : 0);
-
-  // Initialize sepia golden dust mote transforms outside render
-  useEffect(() => {
-    const mesh = motesRef.current;
-    if (!mesh || atmosphere !== "sepia") return;
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      SCRATCH_DUMMY.position.set(
-        MOTE_SEEDS[i * 4 + 0],
-        MOTE_SEEDS[i * 4 + 1],
-        MOTE_SEEDS[i * 4 + 2],
-      );
-      SCRATCH_DUMMY.scale.setScalar(1);
-      SCRATCH_DUMMY.updateMatrix();
-      mesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [atmosphere]);
 
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -967,27 +931,6 @@ export function NatureSanctuaryEnv3D({
       if (lanternCore2Ref.current) {
         lanternCore2Ref.current.emissiveIntensity = coreGlow;
       }
-    }
-
-    if (atmosphere === "sepia" && motesRef.current) {
-      const mesh = motesRef.current;
-      for (let i = 0; i < MOTE_COUNT; i++) {
-        const bx = MOTE_SEEDS[i * 4 + 0];
-        const by = MOTE_SEEDS[i * 4 + 1];
-        const bz = MOTE_SEEDS[i * 4 + 2];
-        const phase = MOTE_SEEDS[i * 4 + 3];
-
-        SCRATCH_DUMMY.position.set(
-          bx + Math.sin(elapsed * 0.38 + phase) * 0.07,
-          by + Math.sin(elapsed * 0.55 + phase * 1.3) * 0.055,
-          bz + Math.cos(elapsed * 0.32 + phase) * 0.06,
-        );
-        const pulse = (0.75 + 0.35 * Math.sin(elapsed * 1.4 + phase)) * (1 - 0.3 * dimMix);
-        SCRATCH_DUMMY.scale.setScalar(pulse);
-        SCRATCH_DUMMY.updateMatrix();
-        mesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
     }
   });
 
@@ -1304,21 +1247,17 @@ export function NatureSanctuaryEnv3D({
         <meshStandardMaterial color={palette.hillFarColor} roughness={0.96} />
       </mesh>
 
-      {/* Theme-specific Atmospheric Details */}
-      {atmosphere === "sepia" && (
-        <instancedMesh
-          ref={motesRef}
-          args={[moteGeo, undefined, MOTE_COUNT]}
-          frustumCulled={false}
-        >
-          <meshBasicMaterial
-            color="#FFE6A8"
-            transparent
-            opacity={0.62}
-            depthWrite={false}
-          />
-        </instancedMesh>
-      )}
+      {/* Theme-specific Atmospheric Fireflies (Sepia + Night Emerald & Gold) */}
+      <SanctuaryFireflies3D
+        atmosphere={atmosphere}
+        count={48}
+        radiusMin={0.44}
+        radiusMax={1.85}
+        heightMin={0.16}
+        heightMax={1.05}
+        centerZ={-0.18}
+        dimmed={dimmed}
+      />
 
       {atmosphere === "night" && (
         <group name="night-sky-and-lanterns">
