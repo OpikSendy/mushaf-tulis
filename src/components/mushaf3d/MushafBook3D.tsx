@@ -336,17 +336,27 @@ function getSpineGoldBandGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+const STACK_STEPS = 24;
+
+function getPageStackThickness(thicknessStep: number): number {
+  const clampedStep = Math.max(0, Math.min(STACK_STEPS, Math.round(thicknessStep)));
+  return (
+    MUSHAF_3D_DIMENSIONS.pageStackThickness *
+    (0.14 + 0.86 * (clampedStep / STACK_STEPS))
+  );
+}
+
 /**
- * Subtly tiered beveled parchment page stack block:
+ * Realistic tiered beveled parchment page stack block:
  * - x_wing in [0.020, 0.275] (right) or [-0.275, -0.020] (left)
- * - y_wing starts at 0.010 with total thickness in [0.015, 0.020]
+ * - y_wing starts at 0.010 with thickness scaling realistically from ~14% (thin) to 100% (thick)
  */
 function getPageStackGeometry(
   side: "right" | "left",
   thicknessStep: number,
 ): THREE.BufferGeometry {
-  const clampedStep = Math.max(0, Math.min(10, Math.round(thicknessStep)));
-  const key = `page-stack:${side}:${clampedStep}`;
+  const clampedStep = Math.max(0, Math.min(STACK_STEPS, Math.round(thicknessStep)));
+  const key = `page-stack-v2:${side}:${clampedStep}`;
   const cached = staticGeometryCache.get(key);
   if (cached) return cached;
 
@@ -355,12 +365,11 @@ function getPageStackGeometry(
     pageHeight,
     coverClearanceY,
     coverThickness,
-    pageStackThickness,
     gutterGapHalf,
   } = MUSHAF_3D_DIMENSIONS;
 
   const baseY = coverClearanceY + coverThickness; // 0.010
-  const totalThickness = pageStackThickness * (0.76 + 0.24 * (clampedStep / 10));
+  const totalThickness = getPageStackThickness(clampedStep);
   const halfZ = pageHeight / 2;
 
   const tierCount = 3;
@@ -368,7 +377,7 @@ function getPageStackGeometry(
   const geometries: THREE.BufferGeometry[] = [];
 
   for (let tier = 0; tier < tierCount; tier++) {
-    const outerInset = (tierCount - 1 - tier) * 0.0012;
+    const outerInset = (tierCount - 1 - tier) * 0.0011;
     const innerEdge = gutterGapHalf + outerInset * 0.4;
     const outerEdge = gutterGapHalf + pageWidth - outerInset;
     const zExtent = halfZ - outerInset * 0.6;
@@ -384,10 +393,10 @@ function getPageStackGeometry(
       0.0022,
     );
     const tierGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: Math.max(0.001, tierHeight - 0.0004),
+      depth: Math.max(0.0005, tierHeight - 0.0002),
       bevelEnabled: true,
-      bevelThickness: 0.0002,
-      bevelSize: 0.0003,
+      bevelThickness: 0.00012,
+      bevelSize: 0.00025,
       bevelSegments: 1,
       curveSegments: 4,
     });
@@ -727,10 +736,11 @@ export function MushafBook3D({
   const leatherBumpMap = useMemo(() => getLeatherBumpTexture(), []);
   const pageEdgeMap = useMemo(() => getPageEdgeTexture(), []);
 
-  // Subtle thickness progression across 1 -> 603
+  // Realistic thickness progression across Hal 1 -> Hal 603
+  // Hal 1-2: right is thin (~14%), left is thick (100%); Hal 603-604: right is thick, left is thin
   const spreadProgress = Math.min(1, Math.max(0, (rightPageNo - 1) / 602));
-  const rightStackStep = Math.round(spreadProgress * 10);
-  const leftStackStep = 10 - rightStackStep;
+  const rightStackStep = Math.round(spreadProgress * STACK_STEPS);
+  const leftStackStep = STACK_STEPS - rightStackStep;
 
   const rightStackGeo = useMemo(
     () => getPageStackGeometry("right", rightStackStep),
@@ -740,6 +750,12 @@ export function MushafBook3D({
     () => getPageStackGeometry("left", leftStackStep),
     [leftStackStep],
   );
+
+  const stackBaseY =
+    MUSHAF_3D_DIMENSIONS.coverClearanceY + MUSHAF_3D_DIMENSIONS.coverThickness;
+  const rightPageY = stackBaseY + getPageStackThickness(rightStackStep) + 0.0005;
+  const leftPageY = stackBaseY + getPageStackThickness(leftStackStep) + 0.0005;
+  const flipPivotY = Math.max(rightPageY, leftPageY) + 0.004;
 
   // Bookmark ribbon mode & geometry
   const ribbonMode: "right" | "left" | "spine" =
@@ -1321,7 +1337,7 @@ export function MushafBook3D({
 
         <mesh
           geometry={archedPageGeo}
-          position={[pageCenterX, 0.032, 0]}
+          position={[pageCenterX, rightPageY, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           receiveShadow
           onClick={(e) => handlePageClick("right", e)}
@@ -1386,7 +1402,7 @@ export function MushafBook3D({
 
         <mesh
           geometry={archedPageGeo}
-          position={[-pageCenterX, 0.032, 0]}
+          position={[-pageCenterX, leftPageY, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           receiveShadow
           onClick={(e) => handlePageClick("left", e)}
@@ -1418,7 +1434,7 @@ export function MushafBook3D({
       {/* Dedicated Zero-Mirrored Two-Sided Page-Flip Leaf pivoted at spine hinge */}
       <group
         ref={flipGroupRef}
-        position={[0, 0.038, 0]}
+        position={[0, flipPivotY, 0]}
         rotation={[0, 0, REKAL_DIMENSIONS.vAngleRad]}
         visible={false}
       >

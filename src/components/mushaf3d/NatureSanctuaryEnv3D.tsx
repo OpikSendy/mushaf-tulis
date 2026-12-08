@@ -54,6 +54,8 @@ interface EnvAtmospherePalette {
   canopyDeepColor: string;
   stoneColor: string;
   brassColor: string;
+  waterColor: string;
+  shoreColor: string;
 }
 
 const ENV_PALETTES: Record<ReadingAtmosphere, EnvAtmospherePalette> = {
@@ -82,6 +84,8 @@ const ENV_PALETTES: Record<ReadingAtmosphere, EnvAtmospherePalette> = {
     canopyDeepColor: "#537251",
     stoneColor: "#A8A399",
     brassColor: "#B88E4D",
+    waterColor: "#3A6E74",
+    shoreColor: "#C5B99F",
   },
   sepia: {
     skyBg: "#DFC39B",
@@ -108,6 +112,8 @@ const ENV_PALETTES: Record<ReadingAtmosphere, EnvAtmospherePalette> = {
     canopyDeepColor: "#534832",
     stoneColor: "#9E8B74",
     brassColor: "#B38443",
+    waterColor: "#47655A",
+    shoreColor: "#AC8E69",
   },
   night: {
     skyBg: "#0F1714",
@@ -134,8 +140,73 @@ const ENV_PALETTES: Record<ReadingAtmosphere, EnvAtmospherePalette> = {
     canopyDeepColor: "#16231D",
     stoneColor: "#303834",
     brassColor: "#C9A66B",
+    waterColor: "#112B35",
+    shoreColor: "#243028",
   },
 };
+
+let cachedWaterNormalMap: THREE.CanvasTexture | null = null;
+function getWaterNormalTexture(): THREE.CanvasTexture {
+  if (cachedWaterNormalMap) return cachedWaterNormalMap;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const tau = Math.PI * 2;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * tau;
+        const v = (y / size) * tau;
+        const dx =
+          Math.cos(u * 3 + v * 2) * 0.45 +
+          Math.cos(u * 5 - v * 3) * 0.32 +
+          Math.sin(u * 2 + v * 6) * 0.23;
+        const dy =
+          Math.sin(u * 2 + v * 4) * 0.45 +
+          Math.sin(-u * 4 + v * 3) * 0.32 +
+          Math.cos(u * 5 + v * 2) * 0.23;
+
+        const idx = (y * size + x) * 4;
+        data[idx + 0] = Math.round((dx * 0.28 + 0.5) * 255);
+        data[idx + 1] = Math.round((dy * 0.28 + 0.5) * 255);
+        data[idx + 2] = 246;
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  cachedWaterNormalMap = tex;
+  return tex;
+}
+
+function getLakeWaterGeometry(): THREE.BufferGeometry {
+  return getOrCreateEnvGeometry("env_lake_water_ring_360", () => {
+    const geo = new THREE.RingGeometry(1.78, 8.6, 72);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  });
+}
+
+function getLakeShoreGeometry(): THREE.BufferGeometry {
+  return getOrCreateEnvGeometry("env_lake_shore_ring_360", () => {
+    const geo = new THREE.RingGeometry(1.68, 2.08, 64);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  });
+}
 
 function getTerraceStoneTexture(atmosphere: ReadingAtmosphere): THREE.CanvasTexture {
   const cached = terraceTextureCache.get(atmosphere);
@@ -879,6 +950,9 @@ export function NatureSanctuaryEnv3D({
   const oliveTuftSmallGeo = useMemo(() => getOliveTuftGeometry(0.066), []);
   const crescentMoonGeo = useMemo(() => getCrescentMoonGeometry(), []);
   const starfieldGeo = useMemo(() => getStarfieldGeometry(), []);
+  const lakeWaterGeo = useMemo(() => getLakeWaterGeometry(), []);
+  const lakeShoreGeo = useMemo(() => getLakeShoreGeometry(), []);
+  const waterNormalMap = useMemo(() => getWaterNormalTexture(), []);
 
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
@@ -914,6 +988,12 @@ export function NatureSanctuaryEnv3D({
     }
 
     const elapsed = state.clock.elapsedTime;
+
+    // Gentle breeze ripple drift across the lake surface (zero allocation)
+    waterNormalMap.offset.set(
+      (elapsed * 0.016) % 1,
+      (Math.sin(elapsed * 0.22) * 0.025 + elapsed * 0.008) % 1,
+    );
 
     if (atmosphere === "night") {
       const flicker = 1 + Math.sin(elapsed * 2.4) * 0.045;
@@ -970,9 +1050,9 @@ export function NatureSanctuaryEnv3D({
         color={palette.fillColor}
       />
 
-      {/* Stone Pavilion Terrace — top surface strictly at y = 0.0 */}
+      {/* Central Island Stone Pavilion Terrace — top surface strictly at y = 0.0 */}
       <mesh position={[0, -0.025, 0]} receiveShadow>
-        <cylinderGeometry args={[2.8, 2.94, 0.05, 64]} />
+        <cylinderGeometry args={[1.65, 1.76, 0.05, 64]} />
         <meshStandardMaterial
           map={terraceTex}
           roughness={0.86}
@@ -980,9 +1060,9 @@ export function NatureSanctuaryEnv3D({
         />
       </mesh>
 
-      {/* Outer Terrace Step & Surrounding Nature Meadow */}
-      <mesh position={[0, -0.055, 0]} receiveShadow>
-        <cylinderGeometry args={[3.2, 3.35, 0.03, 64]} />
+      {/* Outer Island Step & Surrounding Nature Meadow / Lakebed */}
+      <mesh position={[0, -0.042, 0]} receiveShadow>
+        <cylinderGeometry args={[1.82, 1.94, 0.035, 64]} />
         <meshStandardMaterial
           color={palette.terraceRimColor}
           roughness={0.9}
@@ -992,7 +1072,7 @@ export function NatureSanctuaryEnv3D({
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.072, 0]}
+        position={[0, -0.078, 0]}
         receiveShadow
       >
         <circleGeometry args={[24, 48]} />
@@ -1143,19 +1223,10 @@ export function NatureSanctuaryEnv3D({
         </group>
       )}
 
-      {/* Low Curved Pavilion Dwarf Wall along Back Terrace Perimeter */}
-      <mesh geometry={curvedWallGeo} position={[0, 0, 0]} castShadow receiveShadow>
-        <meshStandardMaterial
-          color={palette.terraceRimColor}
-          roughness={0.88}
-          metalness={0.03}
-        />
-      </mesh>
-
-      {/* Garden Boulders nestled along pavilion back edge */}
+      {/* Garden Boulders nestled along central island shoreline */}
       <mesh
         geometry={boulderLargeGeo}
-        position={[-1.42, -0.01, -2.52]}
+        position={[-1.58, -0.02, -0.92]}
         rotation={[0, 0.4, 0]}
         castShadow
         receiveShadow
@@ -1164,7 +1235,7 @@ export function NatureSanctuaryEnv3D({
       </mesh>
       <mesh
         geometry={boulderSmallGeo}
-        position={[-1.14, -0.02, -2.68]}
+        position={[-1.42, -0.03, -1.14]}
         rotation={[0, -0.5, 0]}
         castShadow
         receiveShadow
@@ -1173,7 +1244,7 @@ export function NatureSanctuaryEnv3D({
       </mesh>
       <mesh
         geometry={boulderLargeGeo}
-        position={[1.48, -0.01, -2.48]}
+        position={[1.6, -0.02, -0.9]}
         rotation={[0, -0.7, 0]}
         castShadow
         receiveShadow
@@ -1181,8 +1252,8 @@ export function NatureSanctuaryEnv3D({
         <meshStandardMaterial color={palette.stoneColor} roughness={0.92} />
       </mesh>
 
-      {/* Sculpted Sanctuary Cypress & Layered Canopy Trees */}
-      <group position={[-1.95, -0.07, -3.5]} name="sanctuary-tree-left-1">
+      {/* Sculpted Sanctuary Cypress & Layered Canopy Trees on the Far Lakeshore */}
+      <group position={[-4.8, -0.07, -7.8]} name="sanctuary-tree-left-1">
         <mesh position={[0, 0, 0]} geometry={trunkMedGeo} castShadow>
           <meshStandardMaterial color={palette.treeTrunkColor} roughness={0.92} />
         </mesh>
@@ -1191,7 +1262,7 @@ export function NatureSanctuaryEnv3D({
         </mesh>
       </group>
 
-      <group position={[2.05, -0.07, -3.65]} name="sanctuary-tree-right-1">
+      <group position={[4.9, -0.07, -7.9]} name="sanctuary-tree-right-1">
         <mesh position={[0, 0, 0]} geometry={trunkMedGeo} castShadow>
           <meshStandardMaterial color={palette.treeTrunkColor} roughness={0.92} />
         </mesh>
@@ -1200,7 +1271,7 @@ export function NatureSanctuaryEnv3D({
         </mesh>
       </group>
 
-      <group position={[-3.05, -0.07, -4.6]} name="sanctuary-tree-left-2">
+      <group position={[-6.4, -0.07, -6.4]} name="sanctuary-tree-left-2">
         <mesh geometry={trunkTallGeo} castShadow>
           <meshStandardMaterial color={palette.treeTrunkColor} roughness={0.92} />
         </mesh>
@@ -1215,7 +1286,7 @@ export function NatureSanctuaryEnv3D({
         </mesh>
       </group>
 
-      <group position={[2.95, -0.07, -4.9]} name="sanctuary-tree-right-2">
+      <group position={[6.5, -0.07, -6.6]} name="sanctuary-tree-right-2">
         <mesh geometry={trunkTallGeo} castShadow>
           <meshStandardMaterial color={palette.treeTrunkColor} roughness={0.92} />
         </mesh>
@@ -1227,15 +1298,39 @@ export function NatureSanctuaryEnv3D({
         </mesh>
       </group>
 
-      <group position={[-0.85, -0.07, -5.8]} name="sanctuary-cypress-mid-left">
+      <group position={[-2.1, -0.07, -8.8]} name="sanctuary-cypress-mid-left">
         <mesh position={[0, 0.2, 0]} geometry={cypressShortGeo}>
           <meshStandardMaterial color={palette.canopyLightColor} roughness={0.88} />
         </mesh>
       </group>
 
-      <group position={[1.05, -0.07, -5.9]} name="sanctuary-cypress-mid-right">
+      <group position={[2.3, -0.07, -8.9]} name="sanctuary-cypress-mid-right">
         <mesh position={[0, 0.2, 0]} geometry={cypressShortGeo}>
           <meshStandardMaterial color={palette.canopyDeepColor} roughness={0.88} />
+        </mesh>
+      </group>
+
+      {/* 360-Degree Calm Lake Surrounding the Central Island Terrace */}
+      <group position={[0, 0, 0]} name="sanctuary-calm-lake">
+        {/* Shallow Submerged Stone Ring Around Central Island */}
+        <mesh position={[0, -0.056, 0]} geometry={lakeShoreGeo} receiveShadow>
+          <meshStandardMaterial color={palette.shoreColor} roughness={0.94} />
+        </mesh>
+
+        {/* Animated Water Surface Surrounding the Central Circle */}
+        <mesh position={[0, -0.036, 0]} geometry={lakeWaterGeo} receiveShadow>
+          <meshPhysicalMaterial
+            color={palette.waterColor}
+            normalMap={waterNormalMap}
+            normalScale={[0.28, 0.28]}
+            roughness={0.08}
+            metalness={0.14}
+            clearcoat={0.96}
+            clearcoatRoughness={0.07}
+            reflectivity={0.94}
+            transparent
+            opacity={0.92}
+          />
         </mesh>
       </group>
 

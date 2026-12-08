@@ -19,7 +19,14 @@ import {
   ChevronRight,
   Loader2,
   RotateCcw,
+  VolumeX,
+  Waves,
 } from "lucide-react";
+import {
+  setSanctuaryAmbientDucked,
+  startSanctuaryAmbient,
+  stopSanctuaryAmbient,
+} from "@/lib/sanctuaryAmbientAudio";
 import {
   MUSHAF_3D_DIMENSIONS,
   type Mushaf3DStudioProps,
@@ -332,6 +339,48 @@ export function Mushaf3DStudio({
     ribbonPage === rightPageNo || ribbonPage === leftPageNo;
 
   const cleanupRef = useRef<(() => void) | null>(null);
+  const [ambientEnabled, setAmbientEnabled] = useState<boolean>(true);
+
+  // Auto-activate nature ambient audio (gentle breeze + calm lake trickle) after browser unlock
+  useEffect(() => {
+    if (!ambientEnabled) {
+      stopSanctuaryAmbient();
+      return;
+    }
+
+    let cancelled = false;
+    const tryStart = async () => {
+      if (cancelled) return;
+      await startSanctuaryAmbient();
+    };
+
+    void tryStart();
+
+    const onUnlock = () => {
+      void tryStart();
+    };
+
+    window.addEventListener("pointerdown", onUnlock, { once: true });
+    window.addEventListener("keydown", onUnlock, { once: true });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pointerdown", onUnlock);
+      window.removeEventListener("keydown", onUnlock);
+    };
+  }, [ambientEnabled]);
+
+  // Duck nature sound gently while Murottal ayah audio is playing
+  useEffect(() => {
+    setSanctuaryAmbientDucked(Boolean(activeAudioKey));
+  }, [activeAudioKey]);
+
+  // Stop ambient sound cleanly when leaving Mushaf 3D mode
+  useEffect(() => {
+    return () => {
+      stopSanctuaryAmbient();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -561,6 +610,31 @@ export function Mushaf3DStudio({
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Reset Kamera</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="studio-toggle-ambient"
+            onClick={() => setAmbientEnabled((prev) => !prev)}
+            title={
+              ambientEnabled
+                ? "Matikan suara gemericik air & angin sepoi-sepoi"
+                : "Nyalakan suara gemericik air & angin sepoi-sepoi"
+            }
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              ambientEnabled
+                ? "border-[var(--accent-emerald)]/45 bg-[var(--accent-emerald)]/12 text-[var(--accent-emerald)] hover:bg-[var(--accent-emerald)]/20"
+                : "border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {ambientEnabled ? (
+              <Waves className="h-3.5 w-3.5" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden md:inline">
+              {ambientEnabled ? "Suara Alam" : "Senyap"}
+            </span>
           </button>
 
           <button
