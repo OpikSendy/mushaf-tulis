@@ -17,11 +17,11 @@
 - [x] Tambahkan unit test untuk hook/cache helper.
 
 ## Phase 3 — Electron Desktop Shell, System Tray & Adzan Scheduler
-- [ ] Install `electron`, `electron-builder`, `concurrently`, `wait-on` sebagai devDependencies.
-- [ ] Buat `src/types/desktop.ts` sebagai kontrak tipe bersama antara Renderer dan Electron.
-- [ ] Implementasi `electron/store.ts` (`userData/preferences.json`) dan `electron/scheduler.ts` (berbasis `adhan` Kemenag RI + `powerMonitor` resume-safe).
-- [ ] Implementasi `electron/preload.ts` (`contextBridge` aman) dan `electron/main.ts` (`BrowserWindow` dengan ikon kustom, Single Instance Lock, Close-to-Tray, Dynamic Tray Tooltip & Menu, Native OS Notification, Auto-Launch).
-- [ ] Siapkan audio lokal offline (`public/audio/adzan-regular.mp3`, `adzan-subuh.mp3`, `reminder-chime.mp3`).
+- [x] Install `electron`, `electron-builder`, `concurrently`, `wait-on` sebagai devDependencies.
+- [x] Buat `src/types/desktop.ts` sebagai kontrak tipe bersama antara Renderer dan Electron.
+- [x] Implementasi `electron/store.ts` (`userData/preferences.json`) dan `electron/scheduler.ts` (berbasis `adhan` Kemenag RI + `powerMonitor` resume-safe).
+- [x] Implementasi `electron/preload.ts` (`contextBridge` aman) dan `electron/main.ts` (`BrowserWindow` dengan ikon kustom, Single Instance Lock, Close-to-Tray, Dynamic Tray Tooltip & Menu, Native OS Notification, Auto-Launch).
+- [x] Siapkan audio lokal offline (`public/audio/adzan-regular.wav`, `adzan-subuh.wav`, `reminder-chime.wav`).
 
 ## Phase 4 — Desktop Notification & Adzan UI Controls
 - [ ] Buat `src/components/desktop/NotificationSettingsModal.tsx` (akses dari Beranda Waktu Sholat / Header):
