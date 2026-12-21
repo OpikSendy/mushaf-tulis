@@ -12,9 +12,9 @@
 - [x] Perbarui `src/app/layout.tsx` (metadata `manifest`, `icons`, `appleWebApp`, `viewport.themeColor`).
 
 ## Phase 2 — TanStack Query Zero-Flicker Data Layer
-- [ ] Install `@tanstack/react-query` dan buat `src/components/providers/AppProviders.tsx`.
-- [ ] Migrasikan fetch daftar 114 Surah (`page.tsx` & `FullQuranReader.tsx`), detail Surah, dan Tafsir (`tafsirApi.ts`) ke TanStack Query hooks dengan `staleTime` panjang agar perpindahan tab dan reload terasa instan.
-- [ ] Tambahkan unit test untuk hook/cache helper.
+- [x] Install `@tanstack/react-query` dan buat `src/components/providers/AppProviders.tsx`.
+- [x] Migrasikan fetch daftar 114 Surah (`page.tsx` & `FullQuranReader.tsx`), detail Surah, dan Tafsir (`tafsirApi.ts`) ke TanStack Query hooks dengan `staleTime` panjang agar perpindahan tab dan reload terasa instan.
+- [x] Tambahkan unit test untuk hook/cache helper.
 
 ## Phase 3 — Electron Desktop Shell, System Tray & Adzan Scheduler
 - [ ] Install `electron`, `electron-builder`, `concurrently`, `wait-on` sebagai devDependencies.

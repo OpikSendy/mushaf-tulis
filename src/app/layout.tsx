@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Scheherazade_New } from "next/font/google";
+import { AppProviders } from "@/components/providers/AppProviders";
 import { PwaRegistrar } from "@/components/providers/PwaRegistrar";
 import "./globals.css";
 
@@ -55,8 +56,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${scheherazade.variable} ${jakarta.variable} ${jetbrains.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[#F7F3EA] text-[#1C1917]">
-        <PwaRegistrar />
-        {children}
+        <AppProviders>
+          <PwaRegistrar />
+          {children}
+        </AppProviders>
       </body>
     </html>
   );

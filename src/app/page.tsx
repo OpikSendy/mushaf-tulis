@@ -3,6 +3,7 @@
 import React, {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -47,6 +48,7 @@ import {
   setSelectedQariId,
   subscribeSelectedQari,
 } from "@/lib/qariPreference";
+import { useSurahListQuery } from "@/lib/quranQueries";
 import { AudioTrack, AyatItem, SurahSummary, WritingTarget } from "@/types/quran";
 
 type StudioMode = "HOME" | "MUSHAF" | "QURAN" | "AUDIO" | "WRITING" | "SHOLAT";
@@ -109,10 +111,15 @@ export default function MushafTulisPage() {
     getServerQariIdSnapshot,
   );
 
-  // Full-Surah Murottal Playlist State
-  const [surahList, setSurahList] = useState<SurahSummary[]>([]);
-  const [surahListLoading, setSurahListLoading] = useState<boolean>(false);
-  const [surahListError, setSurahListError] = useState<string | null>(null);
+  // Full-Surah Murottal Playlist State (backed by TanStack Query)
+  const surahListQuery = useSurahListQuery(mode === "AUDIO");
+  const surahList = useMemo(() => surahListQuery.data ?? [], [surahListQuery.data]);
+  const surahListLoading = surahListQuery.isLoading && surahList.length === 0;
+  const surahListError = surahListQuery.error
+    ? surahListQuery.error instanceof Error
+      ? surahListQuery.error.message
+      : "Gagal memuat daftar putar"
+    : null;
   const [activeFullSurahNo, setActiveFullSurahNo] = useState<number | null>(null);
   const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
   const [audioDuration, setAudioDuration] = useState<number>(0);
@@ -170,36 +177,6 @@ export default function MushafTulisPage() {
       audioRef.current.muted = isMuted;
     }
   }, [isMuted]);
-
-  // Lazy-load 114 surahs when entering AUDIO mode
-  useEffect(() => {
-    if (mode !== "AUDIO" || surahList.length > 0) return;
-    let cancelled = false;
-    async function loadSurahIndex() {
-      setSurahListLoading(true);
-      setSurahListError(null);
-      try {
-        const res = await fetch("https://equran.id/api/v2/surat");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (!cancelled && Array.isArray(json?.data)) {
-          setSurahList(json.data);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setSurahListError(
-            err instanceof Error ? err.message : "Gagal memuat daftar putar",
-          );
-        }
-      } finally {
-        if (!cancelled) setSurahListLoading(false);
-      }
-    }
-    loadSurahIndex();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, surahList.length]);
 
   // Screen Wake Lock during Zen Mode or active Audio Playback
   useEffect(() => {

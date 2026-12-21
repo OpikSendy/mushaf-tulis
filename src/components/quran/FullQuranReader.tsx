@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Bookmark,
   BookOpen,
@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import type { RepeatMode } from "@/app/page";
 import { getQariById, type QariId } from "@/data/qaris";
-import { AudioTrack, AyatItem, SurahDetail, SurahSummary, WritingTarget } from "@/types/quran";
+import { useSurahDetailQuery, useSurahListQuery } from "@/lib/quranQueries";
+import { AudioTrack, AyatItem, WritingTarget } from "@/types/quran";
 
 export interface FullQuranReaderProps {
   onSendToWriting: (target: WritingTarget) => void;
@@ -38,6 +39,42 @@ export interface FullQuranReaderProps {
 }
 
 const BOOKMARK_STORAGE_KEY = "mushaf-tulis-bookmarks-v1";
+const BOOKMARK_EVENT = "mushaf-tulis-bookmarks-change";
+const EMPTY_BOOKMARKS: string[] = [];
+let cachedBookmarksRaw: string | null = null;
+let cachedBookmarksParsed: string[] = EMPTY_BOOKMARKS;
+
+function subscribeBookmarks(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  window.addEventListener(BOOKMARK_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(BOOKMARK_EVENT, callback);
+  };
+}
+
+function getBookmarksSnapshot(): string[] {
+  if (typeof window === "undefined") return EMPTY_BOOKMARKS;
+  try {
+    const raw = localStorage.getItem(BOOKMARK_STORAGE_KEY);
+    if (raw === cachedBookmarksRaw) return cachedBookmarksParsed;
+    cachedBookmarksRaw = raw;
+    if (!raw) {
+      cachedBookmarksParsed = EMPTY_BOOKMARKS;
+      return EMPTY_BOOKMARKS;
+    }
+    const parsed = JSON.parse(raw);
+    cachedBookmarksParsed = Array.isArray(parsed) ? (parsed as string[]) : EMPTY_BOOKMARKS;
+    return cachedBookmarksParsed;
+  } catch {
+    return EMPTY_BOOKMARKS;
+  }
+}
+
+function getServerBookmarksSnapshot(): string[] {
+  return EMPTY_BOOKMARKS;
+}
 
 function toArabicIndic(num: number): string {
   const digits = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -60,14 +97,25 @@ export function FullQuranReader({
   initialSurahNo = 1,
   zenMode = false,
 }: FullQuranReaderProps) {
-  const [surahList, setSurahList] = useState<SurahSummary[]>([]);
-  const [listLoading, setListLoading] = useState<boolean>(true);
-  const [listError, setListError] = useState<string | null>(null);
-
   const [selectedSurahNo, setSelectedSurahNo] = useState<number>(initialSurahNo);
-  const [activeSurah, setActiveSurah] = useState<SurahDetail | null>(null);
-  const [surahLoading, setSurahLoading] = useState<boolean>(true);
-  const [surahError, setSurahError] = useState<string | null>(null);
+
+  const surahListQuery = useSurahListQuery(true);
+  const surahList = useMemo(() => surahListQuery.data ?? [], [surahListQuery.data]);
+  const listLoading = surahListQuery.isLoading && surahList.length === 0;
+  const listError = surahListQuery.error
+    ? surahListQuery.error instanceof Error
+      ? surahListQuery.error.message
+      : "Gagal memuat daftar surah"
+    : null;
+
+  const surahDetailQuery = useSurahDetailQuery(selectedSurahNo);
+  const activeSurah = surahDetailQuery.data ?? null;
+  const surahLoading = surahDetailQuery.isLoading && !activeSurah;
+  const surahError = surahDetailQuery.error
+    ? surahDetailQuery.error instanceof Error
+      ? surahDetailQuery.error.message
+      : "Gagal memuat isi surah"
+    : null;
 
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [revelationFilter, setRevelationFilter] = useState<"ALL" | "Mekah" | "Madinah">("ALL");
@@ -75,12 +123,15 @@ export function FullQuranReader({
   const [showTranslit, setShowTranslit] = useState<boolean>(true);
   const [showTranslation, setShowTranslation] = useState<boolean>(true);
   const [hafalanMode, setHafalanMode] = useState<boolean>(false);
-  const [revealedAyat, setRevealedAyat] = useState<Record<number, boolean>>({});
+  const [revealedAyat, setRevealedAyat] = useState<Record<string, boolean>>({});
   const [arabicSize, setArabicSize] = useState<"md" | "lg" | "xl">("lg");
 
-  const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const bookmarks = useSyncExternalStore(
+    subscribeBookmarks,
+    getBookmarksSnapshot,
+    getServerBookmarksSnapshot,
+  );
 
-  const surahCacheRef = useRef<Map<number, SurahDetail>>(new Map());
   const ayatRefs = useRef<Record<string, HTMLElement | null>>({});
 
   // Smooth auto-scroll to active recited ayah
@@ -93,82 +144,7 @@ export function FullQuranReader({
     }
   }, [activeAudioKey, activeSurah]);
 
-  // Load saved bookmarks
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(BOOKMARK_STORAGE_KEY);
-      if (raw) {
-        setBookmarks(JSON.parse(raw));
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  // Fetch 114 Surah index
-  useEffect(() => {
-    let cancelled = false;
-    async function loadList() {
-      setListLoading(true);
-      setListError(null);
-      try {
-        const res = await fetch("https://equran.id/api/v2/surat");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (!cancelled && Array.isArray(json?.data)) {
-          setSurahList(json.data);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setListError(err instanceof Error ? err.message : "Gagal memuat daftar surah");
-        }
-      } finally {
-        if (!cancelled) setListLoading(false);
-      }
-    }
-    loadList();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Fetch selected Surah detail
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSurah() {
-      const cached = surahCacheRef.current.get(selectedSurahNo);
-      if (cached) {
-        setActiveSurah(cached);
-        setSurahLoading(false);
-        setSurahError(null);
-        setRevealedAyat({});
-        return;
-      }
-
-      setSurahLoading(true);
-      setSurahError(null);
-      try {
-        const res = await fetch(`https://equran.id/api/v2/surat/${selectedSurahNo}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (!cancelled && json?.data) {
-          surahCacheRef.current.set(selectedSurahNo, json.data);
-          setActiveSurah(json.data);
-          setRevealedAyat({});
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setSurahError(err instanceof Error ? err.message : "Gagal memuat isi surah");
-        }
-      } finally {
-        if (!cancelled) setSurahLoading(false);
-      }
-    }
-    loadSurah();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedSurahNo]);
+  // Bookmarks are synchronized via useSyncExternalStore above.
 
   const filteredSurahs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -188,15 +164,15 @@ export function FullQuranReader({
 
   const toggleBookmark = (surahNo: number, ayatNo: number) => {
     const key = `${surahNo}:${ayatNo}`;
-    setBookmarks((prev) => {
-      const next = prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key];
-      try {
-        localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
+    const next = bookmarks.includes(key)
+      ? bookmarks.filter((item) => item !== key)
+      : [...bookmarks, key];
+    try {
+      localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+    window.dispatchEvent(new Event(BOOKMARK_EVENT));
   };
 
   const arabicTextSizeClass =
@@ -458,7 +434,8 @@ export function FullQuranReader({
                   const audioKey = `${activeSurah.nomor}:${ayat.nomorAyat}`;
                   const isPlaying = activeAudioKey === audioKey;
                   const isBookmarked = bookmarks.includes(audioKey);
-                  const isRevealed = !hafalanMode || Boolean(revealedAyat[ayat.nomorAyat]);
+                  const revealKey = `${activeSurah.nomor}:${ayat.nomorAyat}`;
+                  const isRevealed = !hafalanMode || Boolean(revealedAyat[revealKey]);
 
                   return (
                     <article
@@ -558,7 +535,7 @@ export function FullQuranReader({
                           if (hafalanMode) {
                             setRevealedAyat((prev) => ({
                               ...prev,
-                              [ayat.nomorAyat]: !prev[ayat.nomorAyat],
+                              [revealKey]: !prev[revealKey],
                             }));
                           }
                         }}
