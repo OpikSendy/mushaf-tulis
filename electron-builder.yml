@@ -1,0 +1,40 @@
+appId: com.mushaftulis.desktop
+productName: "Mushaf & Tulis"
+copyright: "Copyright © 2026 Mushaf & Tulis"
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - dist-electron/**/*
+  - build/icon.png
+  - build/icon.ico
+  - build/tray-icon.png
+  - public/icons/**/*
+  - public/audio/**/*
+  - package.json
+
+extraResources:
+  - from: build
+    to: build
+    filter:
+      - "*.png"
+      - "*.ico"
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: "Mushaf & Tulis"

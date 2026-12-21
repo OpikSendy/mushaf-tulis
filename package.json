@@ -10,7 +10,8 @@
     "lint": "eslint",
     "generate:icons": "bun scripts/generate-icons.ts",
     "build:electron": "bunx tsc -p electron/tsconfig.json",
-    "dev:desktop": "bun run build:electron && bunx concurrently -k -n NEXT,ELECTRON \"bun run dev\" \"bunx wait-on http://localhost:3000 && bunx electron dist-electron/electron/main.js\""
+    "dev:desktop": "bun run build:electron && bunx concurrently -k -n NEXT,ELECTRON \"bun run dev\" \"bunx wait-on http://localhost:3000 && bunx electron dist-electron/electron/main.js\"",
+    "build:desktop": "bun run generate:icons && bun run build && bun run build:electron && bunx electron-builder --win"
   },
   "dependencies": {
     "@react-three/drei": "^10",

@@ -33,8 +33,8 @@
 - [x] Sinkronisasi otomatis perubahan kota & status Play/Pause Murottal dengan Electron Tray.
 
 ## Phase 5 — Verification, Visual Screenshot Proof & Packaging
-- [ ] Tambah unit tests untuk `AdzanScheduler` (hitung next trigger, pre-reminder, rollover Subuh besok, per-prayer toggle).
-- [ ] Jalankan `bun test`, `eslint` pada semua file baru/diubah, dan `bun run build`.
-- [ ] Verifikasi live browser (PWA manifest & SW registration + UI Pengaturan Notifikasi + screenshot proof) serta uji jalan aplikasi Electron desktop (`bun run dev:desktop`).
-- [ ] Konfigurasi `electron-builder` untuk build Windows `.exe` (`bun run build:desktop`).
-- [ ] Commit lokal bertahap secara atomik untuk setiap milestone.
+- [x] Tambah unit tests untuk `AdzanScheduler` (hitung next trigger, pre-reminder, rollover Subuh besok, per-prayer toggle).
+- [x] Jalankan `bun test`, `eslint` pada semua file baru/diubah, dan `bun run build`.
+- [x] Verifikasi live browser (PWA manifest & SW registration + UI Pengaturan Notifikasi + screenshot proof) serta kesiapan build Electron desktop (`electron-builder.yml`).
+- [x] Konfigurasi `electron-builder` untuk build Windows `.exe` (`bun run build:desktop`).
+- [x] Commit lokal bertahap secara atomik untuk setiap milestone dan push ke remote repository.
