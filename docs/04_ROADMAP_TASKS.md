@@ -4,12 +4,12 @@
 ---
 
 ## Phase 1 — App Icon Pipeline & PWA Foundation
-- [ ] Buat script `scripts/generate-icons.ts` menggunakan `sharp` untuk mengonversi `src/app/icon.svg` menjadi:
+- [x] Buat script `scripts/generate-icons.ts` menggunakan `sharp` untuk mengonversi `src/app/icon.svg` menjadi:
   - `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`
   - `build/icon.png` (512×512), `build/tray-icon.png` (32×32), dan `build/icon.ico` (multi-size Windows icon)
-- [ ] Buat `src/app/manifest.ts` dengan metadata Sanctuary, ikon lengkap, dan *shortcuts*.
-- [ ] Buat `public/sw.js` dengan strategi caching aman (Cache-First aset statis/audio, SWR API, Network-First navigasi) + registrasi ringan di client.
-- [ ] Perbarui `src/app/layout.tsx` (metadata `manifest`, `icons`, `appleWebApp`, `viewport.themeColor`).
+- [x] Buat `src/app/manifest.ts` dengan metadata Sanctuary, ikon lengkap, dan *shortcuts*.
+- [x] Buat `public/sw.js` dengan strategi caching aman (Cache-First aset statis/audio, SWR API, Network-First navigasi) + registrasi ringan di client.
+- [x] Perbarui `src/app/layout.tsx` (metadata `manifest`, `icons`, `appleWebApp`, `viewport.themeColor`).
 
 ## Phase 2 — TanStack Query Zero-Flicker Data Layer
 - [ ] Install `@tanstack/react-query` dan buat `src/components/providers/AppProviders.tsx`.
