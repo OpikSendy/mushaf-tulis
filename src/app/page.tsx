@@ -9,6 +9,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import {
+  Bell,
   BookMarked,
   BookOpen,
   Clock,
@@ -18,22 +19,35 @@ import {
   Minimize2,
   Moon,
   Pause,
-  PenTool,
   Play,
+  PenTool,
   Repeat,
+  Square,
   Sun,
   Sunset,
   Volume2,
   X,
 } from "lucide-react";
 import { MurottalAudioStudio } from "@/components/audio/MurottalAudioStudio";
+import { NotificationSettingsModal } from "@/components/desktop/NotificationSettingsModal";
 import { FullQuranReader } from "@/components/quran/FullQuranReader";
 import { PrayerHomeDashboard } from "@/components/home/PrayerHomeDashboard";
 import { MushafBookView } from "@/components/mushaf/MushafBookView";
 import { SholatKiblatStudio } from "@/components/sholat/SholatKiblatStudio";
 import { MushafBrandIcon } from "@/components/ui/MushafBrandIcon";
 import { ArabicWritingStudio } from "@/components/writing/ArabicWritingStudio";
+import { INDONESIAN_CITIES } from "@/data/indonesianCities";
 import { getQariById, type QariId } from "@/data/qaris";
+import {
+  getSelectedCityIdSnapshot,
+  getServerCityIdSnapshot,
+  subscribeSelectedCity,
+} from "@/lib/cityPreference";
+import {
+  readLocalNotificationPrefs,
+  resolveAdzanAudioUrl,
+  writeLocalNotificationPrefs,
+} from "@/lib/desktopPrefs";
 import {
   enterFullscreenSafe,
   exitFullscreenSafe,
@@ -49,6 +63,11 @@ import {
   subscribeSelectedQari,
 } from "@/lib/qariPreference";
 import { useSurahListQuery } from "@/lib/quranQueries";
+import {
+  DEFAULT_DESKTOP_PREFS,
+  type AdzanTriggerPayload,
+  type DesktopNotificationPrefs,
+} from "@/types/desktop";
 import { AudioTrack, AyatItem, SurahSummary, WritingTarget } from "@/types/quran";
 
 type StudioMode = "HOME" | "MUSHAF" | "QURAN" | "AUDIO" | "WRITING" | "SHOLAT";
@@ -110,6 +129,48 @@ export default function MushafTulisPage() {
     getSelectedQariIdSnapshot,
     getServerQariIdSnapshot,
   );
+  const selectedCityId = useSyncExternalStore(
+    subscribeSelectedCity,
+    getSelectedCityIdSnapshot,
+    getServerCityIdSnapshot,
+  );
+  const selectedCityName = useMemo(
+    () => INDONESIAN_CITIES.find((c) => c.id === selectedCityId)?.name ?? "Jakarta",
+    [selectedCityId],
+  );
+
+  // Desktop Companion / Notification & Adzan State
+  const [isDesktopApp, setIsDesktopApp] = useState<boolean>(false);
+  const [notificationModalOpen, setNotificationModalOpen] = useState<boolean>(false);
+  const [notificationPrefs, setNotificationPrefs] =
+    useState<DesktopNotificationPrefs>(DEFAULT_DESKTOP_PREFS);
+  const [adzanAlert, setAdzanAlert] = useState<AdzanTriggerPayload | null>(null);
+  const adzanAudioRef = useRef<HTMLAudioElement | null>(null);
+  const notificationPrefsRef = useRef<DesktopNotificationPrefs>(DEFAULT_DESKTOP_PREFS);
+
+  useEffect(() => {
+    notificationPrefsRef.current = notificationPrefs;
+  }, [notificationPrefs]);
+
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+    const timer = window.setTimeout(() => {
+      if (desktop?.isDesktop) {
+        setIsDesktopApp(true);
+        desktop.getPrefs().then((saved) => setNotificationPrefs(saved)).catch(() => {});
+      } else {
+        setNotificationPrefs(readLocalNotificationPrefs());
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Keep Electron scheduler synced with active city
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    desktop.updatePrefs({ cityId: selectedCityId }).catch(() => {});
+  }, [selectedCityId]);
 
   // Full-Surah Murottal Playlist State (backed by TanStack Query)
   const surahListQuery = useSurahListQuery(mode === "AUDIO");
@@ -259,6 +320,10 @@ export default function MushafTulisPage() {
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
+      }
+      if (adzanAudioRef.current) {
+        adzanAudioRef.current.pause();
+        adzanAudioRef.current = null;
       }
       preloadRef.current = null;
     };
@@ -626,6 +691,121 @@ export default function MushafTulisPage() {
     setMode("WRITING");
   };
 
+  const stopAdzanPlayback = useCallback((notifyDesktop = true) => {
+    if (adzanAudioRef.current) {
+      adzanAudioRef.current.pause();
+      adzanAudioRef.current.currentTime = 0;
+      adzanAudioRef.current = null;
+    }
+    setAdzanAlert(null);
+    if (notifyDesktop && typeof window !== "undefined") {
+      window.mushafDesktop?.stopAdzan();
+    }
+  }, []);
+
+  const triggerAdzanAlert = useCallback(
+    (payload: AdzanTriggerPayload) => {
+      if (notificationPrefsRef.current.pauseMurottalOnAdzan && audioRef.current) {
+        audioRef.current.pause();
+        setIsAudioPlaying(false);
+        setMediaSessionPlaybackState("paused");
+      }
+
+      if (adzanAudioRef.current) {
+        adzanAudioRef.current.pause();
+        adzanAudioRef.current = null;
+      }
+
+      setAdzanAlert(payload);
+      const audioUrl = resolveAdzanAudioUrl(payload);
+      if (audioUrl) {
+        const audio = new Audio(audioUrl);
+        audio.volume = Math.max(0.1, Math.min(1, payload.volume));
+        adzanAudioRef.current = audio;
+        audio.onended = () => {
+          adzanAudioRef.current = null;
+        };
+        audio.play().catch(() => {});
+      }
+    },
+    [],
+  );
+
+  const handleUpdateNotificationPrefs = useCallback(
+    (patch: Partial<DesktopNotificationPrefs>) => {
+      const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+      if (desktop?.isDesktop) {
+        desktop.updatePrefs(patch).then((updated) => setNotificationPrefs(updated));
+      } else {
+        setNotificationPrefs(writeLocalNotificationPrefs(patch));
+      }
+    },
+    [],
+  );
+
+  const handleTestAdzan = useCallback(
+    (prayerId: "dzuhur" | "subuh") => {
+      const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+      if (desktop?.isDesktop) {
+        void desktop.testAdzan(prayerId);
+        return;
+      }
+      const p = notificationPrefsRef.current;
+      triggerAdzanAlert({
+        kind: "adzan",
+        prayerId,
+        prayerLabel: prayerId === "subuh" ? "Subuh" : "Dzuhur",
+        cityName: selectedCityName,
+        formattedTime: prayerId === "subuh" ? "04:15" : "11:54",
+        soundMode: p.soundMode,
+        volume: p.adzanVolume,
+      });
+    },
+    [selectedCityName, triggerAdzanAlert],
+  );
+
+  // Sync Murottal state to Electron System Tray
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    desktop.syncMurottalState({
+      isPlaying: isAudioPlaying,
+      title: activeTrack?.title ?? null,
+    });
+  }, [isAudioPlaying, activeTrack?.title]);
+
+  // Listen to Electron Main Process IPC events
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.mushafDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    const unsubAdzan = desktop.onAdzanTrigger((payload) => triggerAdzanAlert(payload));
+    const unsubStop = desktop.onAdzanStop(() => stopAdzanPlayback(false));
+    const unsubToggle = desktop.onTrayToggleMurottal(() => {
+      if (activeFullSurahNo !== null) {
+        handleToggleFullSurahPlayPause();
+      } else if (activeTrack) {
+        handleToggleAudio(activeTrack);
+      }
+    });
+    const unsubNav = desktop.onNavigateMode((target) => {
+      setZenMode(false);
+      setMode(target);
+    });
+    return () => {
+      unsubAdzan();
+      unsubStop();
+      unsubToggle();
+      unsubNav();
+    };
+  }, [
+    activeFullSurahNo,
+    activeTrack,
+    handleToggleAudio,
+    handleToggleFullSurahPlayPause,
+    stopAdzanPlayback,
+    triggerAdzanAlert,
+  ]);
+
   const activeAudioKey = isAudioPlaying ? activeTrack?.key ?? null : null;
 
   return (
@@ -882,6 +1062,7 @@ export default function MushafTulisPage() {
         {mode === "HOME" ? (
           <PrayerHomeDashboard
             atmosphere={atmosphere}
+            onOpenNotificationSettings={() => setNotificationModalOpen(true)}
             onNavigateMode={(target) => {
               setZenMode(false);
               setMode(target);
@@ -949,6 +1130,51 @@ export default function MushafTulisPage() {
           <SholatKiblatStudio atmosphere={atmosphere} zenMode={zenMode} />
         )}
       </main>
+
+      {/* Notification & Adzan Settings Modal */}
+      <NotificationSettingsModal
+        open={notificationModalOpen}
+        isDesktop={isDesktopApp}
+        prefs={notificationPrefs}
+        cityName={selectedCityName}
+        isAdzanPlaying={adzanAlert !== null}
+        onClose={() => setNotificationModalOpen(false)}
+        onUpdatePrefs={handleUpdateNotificationPrefs}
+        onTestAdzan={handleTestAdzan}
+        onStopAdzan={() => stopAdzanPlayback(true)}
+      />
+
+      {/* Floating Adzan / Pre-Reminder Alert Banner */}
+      {adzanAlert && (
+        <div
+          role="alert"
+          data-testid="adzan-alert-banner"
+          className="fixed bottom-4 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl border border-[var(--border-ornament)] bg-[var(--bg-paper)] px-4 py-2.5 shadow-lg"
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-accent-soft)] text-[var(--accent-emerald)]">
+            <Bell className="h-4 w-4 animate-pulse" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+              {adzanAlert.kind === "pre-reminder"
+                ? `${adzanAlert.prayerLabel} sebentar lagi (${adzanAlert.formattedTime})`
+                : `Waktu ${adzanAlert.prayerLabel} Telah Tiba · ${adzanAlert.formattedTime}`}
+            </p>
+            <p className="truncate text-[11px] text-[var(--text-muted)]">
+              Kota {adzanAlert.cityName}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="stop-adzan-banner-button"
+            onClick={() => stopAdzanPlayback(true)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[var(--accent-emerald)] px-3 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Square className="h-2.5 w-2.5 fill-current" />
+            <span>Hentikan</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

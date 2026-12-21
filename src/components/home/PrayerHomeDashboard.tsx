@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
+  Bell,
   BookMarked,
   BookOpen,
   CalendarDays,
@@ -30,6 +31,7 @@ export type HomeShortcutTarget = "MUSHAF" | "QURAN" | "WRITING" | "SHOLAT";
 interface PrayerHomeDashboardProps {
   atmosphere: ReadingAtmosphere;
   onNavigateMode: (mode: HomeShortcutTarget) => void;
+  onOpenNotificationSettings?: () => void;
 }
 
 const ARC_WIDTH = 720;
@@ -104,6 +106,7 @@ const SHORTCUT_ITEMS: Array<{
 export function PrayerHomeDashboard({
   atmosphere,
   onNavigateMode,
+  onOpenNotificationSettings,
 }: PrayerHomeDashboardProps) {
   const selectedCityId = useSyncExternalStore(
     subscribeSelectedCity,
@@ -256,15 +259,29 @@ export function PrayerHomeDashboard({
                 </p>
               </div>
 
-              <button
-                type="button"
-                data-testid="open-monthly-schedule"
-                onClick={() => setShowMonthlyModal(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-emerald)] transition-opacity hover:opacity-80"
-              >
-                <span>Lihat jadwal lengkap</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <button
+                  type="button"
+                  data-testid="open-monthly-schedule"
+                  onClick={() => setShowMonthlyModal(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-emerald)] transition-opacity hover:opacity-80"
+                >
+                  <span>Lihat jadwal lengkap</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+
+                {onOpenNotificationSettings && (
+                  <button
+                    type="button"
+                    data-testid="open-notification-settings"
+                    onClick={onOpenNotificationSettings}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-ornament)] hover:text-[var(--accent-emerald)]"
+                  >
+                    <Bell className="h-3.5 w-3.5 text-[var(--accent-emerald)]" />
+                    <span>Pengingat &amp; Adzan</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Right Column: Animated Sun-Arc + 6 Prayer Columns */}

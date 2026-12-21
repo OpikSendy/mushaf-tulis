@@ -24,13 +24,13 @@
 - [x] Siapkan audio lokal offline (`public/audio/adzan-regular.wav`, `adzan-subuh.wav`, `reminder-chime.wav`).
 
 ## Phase 4 — Desktop Notification & Adzan UI Controls
-- [ ] Buat `src/components/desktop/NotificationSettingsModal.tsx` (akses dari Beranda Waktu Sholat / Header):
+- [x] Buat `src/components/desktop/NotificationSettingsModal.tsx` (akses dari Beranda Waktu Sholat / Header):
   - Toggle notifikasi per waktu sholat (Subuh, Dzuhur, Ashar, Maghrib, Isya)
   - Pilihan pengingat pra-sholat (Off / 5 / 10 / 15 menit)
   - Pilihan suara (Adzan Penuh / Chime / Senyap) & slider volume
   - Toggle *Jalankan otomatis saat Windows menyala* & *Minimize ke System Tray*
   - Tombol **Tes Notifikasi & Adzan** + Banner **Hentikan Adzan** saat aktif
-- [ ] Sinkronisasi otomatis perubahan kota & status Play/Pause Murottal dengan Electron Tray.
+- [x] Sinkronisasi otomatis perubahan kota & status Play/Pause Murottal dengan Electron Tray.
 
 ## Phase 5 — Verification, Visual Screenshot Proof & Packaging
 - [ ] Tambah unit tests untuk `AdzanScheduler` (hitung next trigger, pre-reminder, rollover Subuh besok, per-prayer toggle).
